@@ -22,7 +22,8 @@ RUN --mount=type=cache,id=vocalearn-tts-pip-${TORCH_VARIANT},target=/root/.cache
 COPY services/tts-service/requirements.txt ./requirements.txt
 RUN --mount=type=cache,id=vocalearn-tts-pip-${TORCH_VARIANT},target=/root/.cache/pip,sharing=locked \
     python -m pip install -c /opt/torch-constraints.txt -r requirements.txt \
-    && python /opt/install_torch.py --version "${TORCH_VERSION}" --variant "${TORCH_VARIANT}" --verify
+    && python /opt/install_torch.py --version "${TORCH_VERSION}" --variant "${TORCH_VARIANT}" --verify \
+    && python -c "import spacy; nlp=spacy.load('en_core_web_sm'); assert 'tagger' in nlp.pipe_names"
 
 COPY services/tts-service/app ./app
 

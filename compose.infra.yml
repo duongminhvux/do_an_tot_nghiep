@@ -22,7 +22,7 @@ services:
       retries: 10
     environment: {}
     ports:
-    - 127.0.0.1:6379:6379
+    - 127.0.0.1:${REDIS_PUBLISHED_PORT:-6379}:6379
   rabbitmq:
     image: rabbitmq:4-management-alpine
     restart: unless-stopped
@@ -33,8 +33,8 @@ services:
     - rabbitmq_data:/var/lib/rabbitmq
     - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/99-consumer.conf:ro
     ports:
-    - 127.0.0.1:15672:15672
-    - 127.0.0.1:5672:5672
+    - 127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672
+    - 127.0.0.1:${RABBITMQ_PUBLISHED_PORT:-5672}:5672
     healthcheck:
       test:
       - CMD
@@ -58,7 +58,7 @@ services:
     volumes:
     - objectstore_data:/data
     ports:
-    - 127.0.0.1:9000:9000
+    - 127.0.0.1:${S3_PUBLISHED_PORT:-9000}:9000
     healthcheck:
       test:
       - CMD
@@ -73,10 +73,7 @@ services:
   tts-service:
     build:
       context: .
-      dockerfile: services/tts-service/Dockerfile
-      provenance: false
-      sbom: false
-      args:
+      dockerfile: services/tts-service/Dockerfile      args:
         TORCH_VERSION: ${TORCH_VERSION:-2.7.1}
         TORCH_VARIANT: cpu
     restart: unless-stopped
@@ -87,14 +84,11 @@ services:
     volumes:
     - kokoro_models:/models/huggingface
     ports:
-    - 127.0.0.1:8001:8001
+    - 127.0.0.1:${TTS_PUBLISHED_PORT:-8001}:8001
   asr-service:
     build:
       context: .
-      dockerfile: services/asr-service/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/asr-service/Dockerfile    restart: unless-stopped
     environment:
       ASR_DEVICE: cpu
       ASR_COMPUTE_TYPE: int8
@@ -103,14 +97,11 @@ services:
     volumes:
     - whisper_models:/models/faster-whisper
     ports:
-    - 127.0.0.1:8002:8002
+    - 127.0.0.1:${ASR_PUBLISHED_PORT:-8002}:8002
   media-bridge:
     build:
       context: .
-      dockerfile: services/media-bridge/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/media-bridge/Dockerfile    restart: unless-stopped
     environment:
       S3_ENDPOINT: http://objectstore:9000
       S3_BUCKET: ${S3_BUCKET:-vocalearn-media}
@@ -118,14 +109,11 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
       MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
     ports:
-    - 127.0.0.1:8010:8010
+    - 127.0.0.1:${MEDIA_BRIDGE_PUBLISHED_PORT:-8010}:8010
   job-broker:
     build:
       context: .
-      dockerfile: services/job-broker/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/job-broker/Dockerfile    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}
@@ -135,16 +123,13 @@ services:
       PGUSER: vl_media
       PGPASSWORD: ${PG_MEDIA_PASSWORD:?Set media password}
     ports:
-    - 127.0.0.1:8020:8020
+    - 127.0.0.1:${JOB_BROKER_PUBLISHED_PORT:-8020}:8020
   asr-job-api:
     image: vocalearn-clean-asr-jobs:local
     pull_policy: never
     build:
       context: .
-      dockerfile: services/asr-jobs/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/asr-jobs/Dockerfile    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}
@@ -158,7 +143,7 @@ services:
       PGUSER: vl_media
       PGPASSWORD: ${PG_MEDIA_PASSWORD:?Set media password}
     ports:
-    - 127.0.0.1:8021:8021
+    - 127.0.0.1:${ASR_JOBS_PUBLISHED_PORT:-8021}:8021
   asr-job-runner:
     image: vocalearn-clean-asr-jobs:local
     pull_policy: never
@@ -183,10 +168,7 @@ services:
   job-runner:
     build:
       context: .
-      dockerfile: services/job-broker/Dockerfile.runner
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/job-broker/Dockerfile.runner    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}

@@ -1,0 +1,51 @@
+name: Docker portability
+on:
+  pull_request:
+    paths: ['apps/**', 'packages/**', 'scripts/**', 'services/**', 'tests/docker*.mjs', '*compose*.yml', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.env.example', '.gitattributes', '.dockerignore', '.github/workflows/docker-build.yml']
+  workflow_dispatch:
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/setup-env.mjs
+      - run: node --test tests/docker-devices.mjs tests/docker-portability.mjs tests/docker-compose-devices.mjs
+      - run: node scripts/docker-up.mjs --check
+  node-images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web, admin-web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: false
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+  speech-images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [tts-service, asr-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/${{ matrix.service }}/Dockerfile
+          push: false
+          load: true
+          tags: vocalearn-${{ matrix.service }}:ci
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - run: docker run --rm --entrypoint python vocalearn-${{ matrix.service }}:ci -c "from app.main import app; print('Application import OK')"

@@ -9,6 +9,11 @@ test('default environment keeps the ordinary CPU compose file', () => {
   assert.deepEqual(plan.up, ['compose', '-f', 'docker-compose.yml', 'up', '-d', '--build']);
 });
 
+test('preserves the selected installation file when adding a GPU override', () => {
+  const plan = buildPlan({ ASR_DEVICE: 'cuda' }, { composeFile: 'existing/compose.yml' });
+  assert.deepEqual(plan.files, ['existing/compose.yml', 'compose.asr-cuda.yml']);
+});
+
 test('opts only ASR into CUDA and preserves an explicit service selection', () => {
   const plan = buildPlan({ ASR_DEVICE: 'cuda', KOKORO_DEVICE: 'cpu' }, { services: ['asr-service'] });
   assert.deepEqual(plan.files, ['docker-compose.yml', 'compose.asr-cuda.yml']);

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
+import { detectCompose } from '../scripts/docker-compat.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+const compose = detectCompose();
 for (const base of ['docker-compose.yml', 'compose.infra.yml']) {
   for (const [name, overrides, cudaServices] of [
     ['CPU despite CUDA env', [], []],
@@ -12,7 +14,7 @@ for (const base of ['docker-compose.yml', 'compose.infra.yml']) {
     ['both CUDA', ['compose.asr-cuda.yml', 'compose.tts-cuda.yml'], ['asr-service', 'tts-service']],
   ]) {
     test(`${base}: ${name}`, () => {
-      const result = spawnSync('docker', ['compose', ...[base, ...overrides].flatMap(file => ['-f', file]), 'config', '--format', 'json'], {
+      const result = spawnSync(compose.command, [...compose.prefix, ...[base, ...overrides].flatMap(file => ['-f', file]), 'config', '--format', 'json'], {
         cwd: root,
         env: { ...process.env, ASR_DEVICE: 'cuda', KOKORO_DEVICE: 'cuda', ASR_COMPUTE_TYPE: 'float16', TORCH_CUDA_VARIANT: 'cu126' },
         encoding: 'utf8',
@@ -20,6 +22,9 @@ for (const base of ['docker-compose.yml', 'compose.infra.yml']) {
       // Do not print the resolved Compose document: it contains application secrets.
       assert.equal(result.status, 0, result.stderr);
       const { services } = JSON.parse(result.stdout);
+      if (base === 'docker-compose.yml') {
+        assert.equal((services.postgres.ports || []).length, 0, 'Full Docker mode must not collide with a host PostgreSQL on 5432');
+      }
       for (const [service, variable] of [['asr-service', 'ASR_DEVICE'], ['tts-service', 'KOKORO_DEVICE']]) {
         const cuda = cudaServices.includes(service);
         assert.equal(services[service].environment[variable], cuda ? 'cuda' : 'cpu');

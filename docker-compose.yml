@@ -16,8 +16,6 @@ services:
       PG_MEDIA_PASSWORD: ${PG_MEDIA_PASSWORD:?Set service password}
       PG_AI_IMPORT_PASSWORD: ${PG_AI_IMPORT_PASSWORD:?Set service password}
       PG_NOTIFICATION_PASSWORD: ${PG_NOTIFICATION_PASSWORD:?Set service password}
-    ports:
-    - 127.0.0.1:5432:5432
     volumes:
     - postgres_data:/var/lib/postgresql/data
     - ./database/postgres/01-init.sql:/opt/vocalearn-bootstrap/01-init.sql:ro
@@ -55,7 +53,7 @@ services:
     - toeic-network
     environment: {}
     ports:
-    - 127.0.0.1:6379:6379
+    - 127.0.0.1:${REDIS_PUBLISHED_PORT:-6379}:6379
   rabbitmq:
     image: rabbitmq:4-management-alpine
     restart: unless-stopped
@@ -66,8 +64,8 @@ services:
     - rabbitmq_data:/var/lib/rabbitmq
     - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/99-consumer.conf:ro
     ports:
-    - 127.0.0.1:15672:15672
-    - 127.0.0.1:5672:5672
+    - 127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672
+    - 127.0.0.1:${RABBITMQ_PUBLISHED_PORT:-5672}:5672
     healthcheck:
       test:
       - CMD
@@ -93,7 +91,7 @@ services:
     volumes:
     - objectstore_data:/data
     ports:
-    - 127.0.0.1:9000:9000
+    - 127.0.0.1:${S3_PUBLISHED_PORT:-9000}:9000
     networks:
     - toeic-network
     healthcheck:
@@ -112,10 +110,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-      provenance: false
-      sbom: false
-    command: ["node", "scripts/migrate.mjs", "--all"]
+      dockerfile: apps/api/Dockerfile    command: ["node", "scripts/migrate.mjs", "--all"]
     restart: "no"
     environment:
       NODE_ENV: production
@@ -165,10 +160,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-      provenance: false
-      sbom: false
-    profiles: [demo]
+      dockerfile: apps/api/Dockerfile    profiles: [demo]
     restart: 'no'
     command: [node, scripts/demo-seed/run.ts, seed]
     environment:
@@ -214,10 +206,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-      provenance: false
-      sbom: false
-    command:
+      dockerfile: apps/api/Dockerfile    command:
     - node
     - apps/api/dist/entrypoints/identity.js
     restart: unless-stopped
@@ -923,13 +912,16 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
-      provenance: false
-      sbom: false
-      args:
+      dockerfile: apps/web/Dockerfile      args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000/api}
         NEXT_PUBLIC_ARENA_SOCKET_URL: ${NEXT_PUBLIC_ARENA_SOCKET_URL:-http://localhost:5000/arena}
     restart: unless-stopped
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/vi/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
     environment:
       NODE_ENV: production
       MEDIA_JOBS_INTERNAL_URL: http://media-jobs-service:5000
@@ -945,12 +937,15 @@ services:
   admin-web:
     build:
       context: .
-      dockerfile: apps/admin-web/Dockerfile
-      provenance: false
-      sbom: false
-      args:
+      dockerfile: apps/admin-web/Dockerfile      args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000/api}
     restart: unless-stopped
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/vi/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
     environment:
       NODE_ENV: production
       MEDIA_JOBS_INTERNAL_URL: http://media-jobs-service:5000
@@ -965,10 +960,7 @@ services:
   media-bridge:
     build:
       context: .
-      dockerfile: services/media-bridge/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/media-bridge/Dockerfile    restart: unless-stopped
     environment:
       S3_ENDPOINT: http://objectstore:9000
       S3_BUCKET: ${S3_BUCKET:-vocalearn-media}
@@ -987,14 +979,11 @@ services:
     networks:
     - toeic-network
     ports:
-    - 127.0.0.1:8010:8010
+    - 127.0.0.1:${MEDIA_BRIDGE_PUBLISHED_PORT:-8010}:8010
   job-broker:
     build:
       context: .
-      dockerfile: services/job-broker/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/job-broker/Dockerfile    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}
@@ -1011,7 +1000,7 @@ services:
     networks:
     - toeic-network
     ports:
-    - 127.0.0.1:8020:8020
+    - 127.0.0.1:${JOB_BROKER_PUBLISHED_PORT:-8020}:8020
   audio-worker:
     image: vocalearn-clean-api:local
     pull_policy: never
@@ -1093,10 +1082,7 @@ services:
   job-runner:
     build:
       context: .
-      dockerfile: services/job-broker/Dockerfile.runner
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/job-broker/Dockerfile.runner    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}
@@ -1123,10 +1109,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: services/asr-jobs/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/asr-jobs/Dockerfile    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       JOB_INTERNAL_TOKEN: ${JOB_INTERNAL_TOKEN:?Set JOB_INTERNAL_TOKEN}
@@ -1151,7 +1134,7 @@ services:
     networks:
     - toeic-network
     ports:
-    - 127.0.0.1:8021:8021
+    - 127.0.0.1:${ASR_JOBS_PUBLISHED_PORT:-8021}:8021
   asr-job-runner:
     image: vocalearn-clean-asr-jobs:local
     pull_policy: never
@@ -1187,10 +1170,7 @@ services:
   tts-service:
     build:
       context: .
-      dockerfile: services/tts-service/Dockerfile
-      provenance: false
-      sbom: false
-      args:
+      dockerfile: services/tts-service/Dockerfile      args:
         TORCH_VERSION: ${TORCH_VERSION:-2.7.1}
         TORCH_VARIANT: cpu
     restart: unless-stopped
@@ -1203,14 +1183,11 @@ services:
     networks:
     - toeic-network
     ports:
-    - 127.0.0.1:8001:8001
+    - 127.0.0.1:${TTS_PUBLISHED_PORT:-8001}:8001
   asr-service:
     build:
       context: .
-      dockerfile: services/asr-service/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/asr-service/Dockerfile    restart: unless-stopped
     environment:
       ASR_DEVICE: cpu
       ASR_COMPUTE_TYPE: int8
@@ -1221,7 +1198,7 @@ services:
     networks:
     - toeic-network
     ports:
-    - 127.0.0.1:8002:8002
+    - 127.0.0.1:${ASR_PUBLISHED_PORT:-8002}:8002
   ollama:
     profiles:
     - ai
@@ -1241,10 +1218,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: services/pdf-ai/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/pdf-ai/Dockerfile    restart: unless-stopped
     environment:
       PDF_AI_QUEUE_BACKEND: rabbitmq
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
@@ -1303,10 +1277,7 @@ services:
     pull_policy: never
     build:
       context: .
-      dockerfile: services/domain-events/Dockerfile
-      provenance: false
-      sbom: false
-    restart: unless-stopped
+      dockerfile: services/domain-events/Dockerfile    restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       PGHOST: postgres

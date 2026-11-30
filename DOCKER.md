@@ -1,5 +1,102 @@
 # Docker CPU và CUDA
 
+## Cài trên máy mới
+
+Cần Docker Desktop ở chế độ **Linux containers** (Windows/macOS), hoặc Docker
+Engine + Compose v2 trên Linux. Launcher dùng Node.js LTS 22 hoặc 24; không cần
+cài pnpm, Python, PostgreSQL, Redis, Ollama hay CUDA trực tiếp trên máy.
+Nên cấp Docker ít nhất 12 GB RAM, khuyến nghị 16 GB và khoảng 25 GB ổ trống
+cho bản đầy đủ CPU. Lần đầu cần Internet để tải image, thư viện và model nghe/nói.
+Đây là mức khuyến nghị, không phải cam kết chạy trên mọi cấu hình phần cứng.
+
+Từ thư mục chứa `docker-compose.yml`:
+
+```sh
+node scripts/docker-up.mjs --init --bootstrap-admin
+```
+
+Windows có thể dùng `powershell -ExecutionPolicy Bypass -File .\start.ps1 --bootstrap-admin`;
+Linux/macOS dùng `sh ./start.sh --bootstrap-admin`.
+Script tự tạo `.env` bằng secret ngẫu nhiên **khi file chưa tồn tại**. Không ghi đè
+`.env`, mật khẩu hay volume cũ. Nếu đã tự sao chép `.env.example`, phải thay các
+giá trị `CHANGE_...` trước khi dùng; `--init` không sửa file đó.
+
+`--bootstrap-admin` là yêu cầu gán quyền rõ ràng, dùng cho lần cài đầu: tạo hoặc
+giữ nguyên tài khoản `DEFAULT_ADMIN_EMAIL`, rồi gán vai trò SUPER_ADMIN đầu tiên.
+Mật khẩu của tài khoản mới nằm ở `DEFAULT_ADMIN_PASSWORD` trong `.env` riêng;
+không có mật khẩu dùng chung. Tài khoản đã tồn tại không bị đổi mật khẩu. Công cụ
+từ chối bootstrap thêm một người nếu đã có SUPER_ADMIN khác đang hoạt động.
+Không cần bật gửi email để dùng tài khoản khởi tạo này.
+
+Sau khi thành công: người học `http://localhost:3000`, quản trị
+`http://localhost:3001`, API `http://localhost:5000/api/health`.
+Máy mới có database trống; code không bao gồm đề thi/media/database của máy khác.
+Muốn giữ dữ liệu phải chuyển cả các database và kho media bằng luồng sao lưu/khôi phục.
+
+Những lần sau chỉ cần:
+
+```sh
+node scripts/docker-up.mjs
+node scripts/docker-up.mjs --check
+```
+
+Phải chạy trong thư mục repo chứa `scripts/docker-up.mjs`. Nếu đứng ở thư mục
+cha thì `cd` vào repo trước. Với bản cài đã dùng Compose riêng, tiếp tục chọn
+đúng file bằng `--compose-file PATH`; launcher từ chối đổi host PostgreSQL của
+một project đang có để tránh mở nhầm database trống.
+Sau khi khởi động thành công với cấu hình riêng, launcher nhớ lựa chọn trong
+`.local/docker-installation.json` cho lần chạy mặc định kế tiếp. Có thể dùng
+`node scripts/docker-up.mjs --no-build` để chạy lại bằng image đã build.
+
+Launcher nhận cả `docker compose` và `docker-compose` v2, build trước khi start
+để các worker dùng chung image có thể chạy trên máy chưa có image. Khi thiếu
+Buildx và builder tích hợp trong Compose, launcher tạo Dockerfile tương thích trong `.tmp/docker/`, giữ nguyên
+Dockerfile gốc và cache Torch/BuildKit trên máy hỗ trợ. `pnpm-lock.yaml` được dùng
+với `--frozen-lockfile`; không tự chọn phiên bản thư viện mới khi build.
+Migration chạy trước API; launcher đợi healthcheck hoàn tất rồi mới báo sẵn sàng.
+
+Nếu trùng cổng, sửa `*_PUBLISHED_PORT`, `RABBITMQ_MANAGEMENT_PORT` trong `.env`.
+PostgreSQL của bản Docker đầy đủ chỉ dùng mạng nội bộ Docker, không chiếm cổng
+5432 của Windows/macOS/Linux. `PG_PUBLISHED_PORT` dành cho `compose.infra.yml`
+khi backend chạy trực tiếp trên máy; đổi cổng đó nếu đã cài PostgreSQL riêng.
+Nếu đổi cổng web/API, sửa đồng bộ `FRONTEND_URL`, `ADMIN_URL`,
+`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_ARENA_SOCKET_URL`, `MEDIA_PUBLIC_BASE_URL`,
+rồi chạy launcher để build lại frontend. Địa chỉ localhost chỉ dùng trên chính
+máy đó; truy cập từ máy khác cần cấu hình hostname/IP, origin và bind phù hợp.
+
+Để thử cài mới mà không đụng volume của bản đang dùng:
+
+```sh
+node scripts/docker-up.mjs --init --env-file .env.local --project-name vocalearn-demo --check
+# Sửa các cổng/URL trong .env.local trước khi chạy song song với bản cũ.
+node scripts/docker-up.mjs --env-file .env.local --project-name vocalearn-demo --bootstrap-admin
+```
+
+Các lệnh quản lý trực tiếp phải dùng cùng `--env-file` và `--project-name` nếu
+đã chọn riêng. Xem log bằng `docker compose logs --tail=100`; dừng bằng
+`docker compose stop`. Không dùng `down -v` để sửa lỗi: lệnh đó xóa dữ liệu volume.
+Nếu launcher báo lỗi healthcheck, kiểm tra `docker compose ps -a` và log service
+tương ứng; không xóa database hoặc đổi secret trên volume đang có.
+
+CPU là chế độ cài mới mặc định, không yêu cầu NVIDIA. CUDA chỉ dành cho máy có
+GPU NVIDIA tương thích và Docker hỗ trợ GPU. Windows/Linux x86-64 là môi trường
+kiểm chứng; Apple Silicon/ARM64 chưa được kiểm chứng toàn bộ model Python. Có thể
+thử `DOCKER_DEFAULT_PLATFORM=linux/amd64` với Docker Desktop có giả lập, chấp nhận
+chạy chậm hơn. Không có đảm bảo CUDA trên macOS.
+
+## AI nhập PDF/phụ đề tự động (tùy chọn)
+
+```sh
+node scripts/docker-up.mjs --ai
+docker compose --profile ai exec ollama ollama pull qwen2.5:7b
+```
+
+Mặc định các service dùng `http://ollama:11434` trong mạng Docker, không dùng
+đường dẫn Windows hay Ollama cài riêng trên máy. Phụ đề tự động thiếu dấu câu cần
+model này để chia câu; SRT/VTT có dấu câu không cần Ollama. Đổi model bằng
+`CAPTION_SENTENCE_MODEL`/`OLLAMA_MODEL` và tải đúng model đã chọn. Nếu dùng tên
+project/env riêng, thêm cùng các tham số đó vào lệnh Compose.
+
 Chạy từ thư mục gốc, dùng cấu hình chung trong `.env`.
 
 ## CPU mặc định
@@ -73,6 +170,11 @@ Cache nằm trong Docker builder, độc lập với PyTorch cài trên Windows/
 
 ASR dùng faster-whisper/CTranslate2, không cần PyTorch. Image GPU chứa CUDA 12 và
 cuDNN 9; cache package và volume model hiện có vẫn được dùng lại.
+
+TTS cài sẵn pipeline ngôn ngữ `en_core_web_sm` 3.8.0 từ spaCy trong image và
+kiểm tra tải pipeline ngay khi build. Đây là dependency cho Misaki; máy mới không
+cần tự cài spaCy/model bằng tay. Các trọng số lớn Kokoro/Whisper vẫn tải lần đầu
+vào volume model, không mất khi tạo lại container.
 
 Kiểm tra sau khi khởi động:
 
