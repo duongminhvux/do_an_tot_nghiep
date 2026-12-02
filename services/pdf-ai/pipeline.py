@@ -218,7 +218,7 @@ def _ollama_extract_once(text: str, *, question_numbers=None, groups_only=False,
     if len(text) > 22_000:
         raise ValueError("Trang PDF quá dày chữ kèm bảng đáp án. Hãy tách các trang đáp án ra file riêng ngắn hơn.")
     base = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
-    model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    model = os.getenv("OLLAMA_MODEL", "qwen3-vl:4b-instruct-q4_K_M")
     schema = copy.deepcopy(SCHEMA)
     if question_numbers:
         numbers = sorted(set(question_numbers))
@@ -229,12 +229,16 @@ def _ollama_extract_once(text: str, *, question_numbers=None, groups_only=False,
     payload = {"model": model, "stream": False, "format": schema, "keep_alive": os.getenv('PDF_AI_KEEP_ALIVE', '5m'),
                "messages": [{"role": "system", "content": SYSTEM + "\nSchema:\n" + json.dumps(schema)},
                             {"role": "user", "content": text}],
-               "options": {"temperature": 0, "num_ctx": 16384, "num_batch": 128, "num_predict": 6144}}
+               "options": {"temperature": 0, "num_ctx": max(4096, min(32768, int(os.getenv("PDF_AI_CONTEXT", "4096")))), "num_batch": 128, "num_predict": max(512, min(16384, int(os.getenv("PDF_AI_MAX_TOKENS", "3072"))))}}
     request = urllib.request.Request(base + "/api/chat", data=json.dumps(payload).encode(),
                                      headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=600) as response:
-            result = json.load(response)
+        from vision_document import GPU_LOCK
+        started = time.monotonic()
+        with GPU_LOCK:
+            with urllib.request.urlopen(request, timeout=max(10, min(600, int(os.getenv("PDF_AI_TIMEOUT", "180"))))) as response:
+                result = json.load(response)
+        logging.getLogger(__name__).info('extraction model=%s seconds=%.3f prompt_tokens=%s output_tokens=%s', model, time.monotonic() - started, result.get('prompt_eval_count'), result.get('eval_count'))
         if result.get("done_reason") == "length":
             raise OutputLimitError("AI cần nhận diện ít câu hơn trong lượt này.")
         result = json.loads(result["message"]["content"])
@@ -437,10 +441,24 @@ def source_numbers(text: str) -> set[int]:
     return numbers
 
 
-def analyze(pdf: bytes, answer_pdf: bytes | None, progress: Callable, extract=ollama_extract) -> dict:
-    pages = read_pdf(pdf, "Đề thi")
-    answer_pages = read_pdf(answer_pdf, "Đáp án") if answer_pdf else []
-    return analyze_pages(pages, answer_pages, progress, extract)
+def analyze(pdf: bytes, answer_pdf: bytes | None, progress: Callable, extract=ollama_extract, *, job_id=None, cancel=None) -> dict:
+    from pathlib import Path
+    base = Path(os.getenv('PDF_AI_ASSET_DIR', '/app/assets')) / job_id if job_id else None
+    public = os.getenv('PDF_AI_PUBLIC_BASE_URL', '/media/pdf-ai').rstrip('/') + '/' + job_id if job_id else ''
+    pages = read_pdf(pdf, "Reading" if job_id else "Đề thi", ocr=bool(job_id),
+        asset_dir=base / 'source' if base else None, asset_url=public + '/source')
+    answer_pages = read_pdf(answer_pdf, "Đáp án", ocr=bool(job_id)) if answer_pdf else []
+    result = analyze_pages(pages, answer_pages, progress, extract)
+    if job_id:
+        from reading_images import apply_reading_images
+        from media_assets import publish_pdf_images
+        apply_reading_images(result, pages)
+        if os.getenv('PDF_AI_RICH_TEXT', 'true').lower() == 'true':
+            from vision_document import enrich_reading_documents
+            enrich_reading_documents(result, pages, base / 'source', public + '/source', progress, cancel=cancel)
+        result['sourcePages'] = [{'section': 'RC', 'page': p['number'], 'imageUrl': p['imageUrl']} for p in pages]
+        publish_pdf_images(job_id)
+    return result
 
 
 def canonical_toeic_parts(batches, question_range=None):
@@ -591,7 +609,7 @@ def analyze_pages(pages: list[dict], answer_pages: list[dict], progress: Callabl
     result = normalize_batches(batches, evidence_text)
     result['warnings'].extend(dict.fromkeys(w for b in batches for w in b.get('warnings', [])))
     result["pages"] = len(pages)
-    result["model"] = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    result["model"] = os.getenv("OLLAMA_MODEL", "qwen3-vl:4b-instruct-q4_K_M")
     result["warnings"].insert(0, "Đây là bản nhận diện AI: hãy đối chiếu câu hỏi, bài đọc và đáp án với PDF trước khi lưu. Ảnh và audio chưa được nhập tự động.")
     # A deterministic coverage check complements the model; answer-key rows are excluded.
     expected_numbers = set().union(*(source_numbers(p["text"]) for p in pages))

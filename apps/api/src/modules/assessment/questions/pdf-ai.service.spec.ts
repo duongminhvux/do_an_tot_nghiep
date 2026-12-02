@@ -68,6 +68,22 @@ describe('PdfAiService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it('accepts a source PNG while keeping answer keys PDF-only', async () => {
+    const png = {buffer: Buffer.from([137,80,78,71,13,10,26,10,0])} as Express.Multer.File;
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({jobId}), {status:202}));
+    await service.start(examId, png);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://pdf-ai:8003/jobs');
+    fetchMock.mockClear();
+    await expect(service.start(examId, file, png)).rejects.toBeInstanceOf(BadRequestException);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('scopes cancellation to the selected exam and rejects malformed job IDs', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({cancelRequested:true})));
+    await service.cancel(examId, jobId);
+    expect(fetchMock.mock.calls[0][0]).toBe(`http://pdf-ai:8003/jobs/${jobId}/cancel?exam_id=${examId}`);
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
+    await expect(service.cancel(examId, '../job')).rejects.toBeInstanceOf(BadRequestException);
+  });
   it('forwards an optional script PDF and checks its Test number', async () => {
     const files = {lc:[file],rc:[file],lc_answers:[file],rc_answers:[file],lc_script:[{...file,originalname:'TEST_01.pdf'}]};
     fetchMock.mockResolvedValue(new Response(JSON.stringify({jobId}),{status:202}));

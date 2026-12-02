@@ -129,7 +129,7 @@ def merge_section(result: dict, key: dict, pages: list[dict], section: str) -> d
             "ocrPages": sum(bool(p.get("ocr")) for p in pages), "photos": len(photos), "conflicts": sorted(conflicts)}
 
 
-def analyze_bundle(files: dict[str, bytes], test_number: int, job_id: str, progress) -> dict:
+def analyze_bundle(files: dict[str, bytes], test_number: int, job_id: str, progress, *, cancel=None) -> dict:
     progress(0, 100, f"Đang tách đúng bảng đáp án Test {test_number}")
     lc_key = extract_answer_key(files["lc_answers"], test_number, "LC")
     rc_key = extract_answer_key(files["rc_answers"], test_number, "RC")
@@ -163,7 +163,7 @@ def analyze_bundle(files: dict[str, bytes], test_number: int, job_id: str, progr
         if script:
             offset = 51 if section == 'LC' else 75
         if section == 'LC' and script and set(range(32,101)) <= script['questions'].keys():
-            result = {'parts': [], 'warnings': [], 'model': os.getenv('OLLAMA_MODEL','qwen2.5:7b')}
+            result = {'parts': [], 'warnings': [], 'model': os.getenv('OLLAMA_MODEL','qwen3-vl:4b-instruct-q4_K_M')}
         else:
             result = analyze_pages(content_pages, [], lambda n, t, m: progress(offset + int(23 * n / max(t, 1)), 100, f"{section}: {m}"), collect_groups=section != 'LC', standard_toeic=True, checkpoint=base / f'{section.lower()}-batches.json', question_range=(32,100) if section == 'LC' else (101,200))
         summary = merge_section(result, key, pages, section)
@@ -176,18 +176,24 @@ def analyze_bundle(files: dict[str, bytes], test_number: int, job_id: str, progr
         if section == 'RC':
             from reading_images import apply_reading_images
             apply_reading_images(result, pages)
+            if os.getenv('PDF_AI_RICH_TEXT', 'true').lower() == 'true':
+                from vision_document import enrich_reading_documents
+                enrich_reading_documents(result, pages, base / 'rc', public + '/rc',
+                    progress=lambda n, t, m: progress(96, 100, m), cancel=cancel)
         else:
             from listening_images import attach_listening_graphics
             attach_listening_graphics(result, pages)
         results.append(result)
     parts = sorted([p for r in results for p in r["parts"]], key=lambda p: p["part"])
     warnings = list(dict.fromkeys(w for r in results for w in r["warnings"] if not w.startswith("Đây là bản nhận diện AI:")))
-    warnings.insert(0, "Part 6–7 dùng ảnh cắt từ PDF cho bài đọc/email chung; từng câu hỏi và các lựa chọn bên dưới vẫn là chữ để chỉnh sửa. Hãy đối chiếu câu hỏi và lựa chọn với PDF nguồn trước khi lưu; 200 đáp án được lấy từ đúng bảng Test đã chọn.")
+    warnings.insert(0, "Part 6–7 hỗ trợ bài đọc có thể chỉnh sửa và ảnh nguồn để đối chiếu; vùng Vision lỗi giữ ảnh gốc và cảnh báo cần kiểm tra. Hãy đối chiếu câu hỏi và lựa chọn với PDF nguồn trước khi lưu; 200 đáp án được lấy từ đúng bảng Test đã chọn.")
     warnings.insert(0, "Đã nhập script Listening tiếng Anh từ PDF. Kiểm tra câu hỏi, lựa chọn và lời thoại trước khi lưu. PDF script không tự tạo audio; có thể dùng nội dung này để tạo TTS hoặc bổ sung audio sau." if script else "Bốn PDF không chứa audio hoặc transcript Listening. Part 1–2 có thể chỉ có ảnh/phiếu chọn; các trường còn thiếu được đánh dấu để bổ sung, không tự tạo lời thoại.")
     from media_assets import publish_pdf_images
     publish_pdf_images(job_id)
     progress(100, 100, "Đã ghép đề Listening + Reading và 200 đáp án")
     return {"parts": parts, "warnings": warnings, "total": sum(len(p["questions"]) for p in parts),
+            "reviewStatus": "NEEDS_REVIEW", "needsReview": any(r.get('needsReview') for r in results),
+            "visionModel": next((r['visionModel'] for r in results if r.get('visionModel')), None),
             "pages": len(lc_pages) + len(rc_pages) + (len(script['pages']) if script else 0), "model": results[0]["model"], "testNumber": test_number,
             "listeningScript": {'questions': len(script['questions']), 'missingQuestions': sorted(set(range(1, 101)) - script['questions'].keys()), 'transcripts': len(script['groups']), 'pages': len(script['pages']), 'ocrPages': sum(p['ocr'] for p in script['pages'])} if script else None,
             "sections": summaries, "sourcePages": [{"section": role, "page": p["number"], "imageUrl": p["imageUrl"]} for role, pages in (("LC", lc_pages), ("RC", rc_pages), ("SCRIPT", script['pages'] if script else [])) for p in pages]}

@@ -1,5 +1,7 @@
 'use client';
 
+import { renderRichText, parseRichText } from '@repo/shared-types/toeic-document';
+
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { QuestionItem, PassageItem } from '@/types';
@@ -218,10 +220,10 @@ export function QuestionDetailDialog({
                         </div>
                       )}
                       {cp.content && !cp.imageUrl && (
-                        cp.content.includes('<') ? (
+                        (cp.content.includes('<') || parseRichText(cp.content)) ? (
                           <div
                             className="text-xs sm:text-sm font-sans text-slate-800 leading-relaxed select-text tiptap-content"
-                            dangerouslySetInnerHTML={{ __html: cp.content }}
+                            dangerouslySetInnerHTML={{ __html: renderRichText(cp.content) }}
                           />
                         ) : (
                           <div className="text-xs sm:text-sm font-sans text-slate-800 leading-relaxed whitespace-pre-wrap select-text">
@@ -230,10 +232,10 @@ export function QuestionDetailDialog({
                         )
                       )}
                       {cp.content && cp.imageUrl && (
-                        cp.content.includes('<') ? (
+                        (cp.content.includes('<') || parseRichText(cp.content)) ? (
                           <div
                             className="text-xs sm:text-sm font-sans text-slate-600 leading-relaxed select-text border-t border-slate-100 pt-2 tiptap-content"
-                            dangerouslySetInnerHTML={{ __html: cp.content }}
+                            dangerouslySetInnerHTML={{ __html: renderRichText(cp.content) }}
                           />
                         ) : (
                           <div className="text-xs sm:text-sm font-sans text-slate-600 leading-relaxed whitespace-pre-wrap select-text border-t border-slate-100 pt-2">
@@ -255,10 +257,10 @@ export function QuestionDetailDialog({
                     />
                   </div>
                   {passage?.content && (
-                    passage.content.includes('<') ? (
+                    (passage.content.includes('<') || parseRichText(passage.content)) ? (
                       <div
                         className="p-3.5 bg-white border rounded border-slate-200 text-xs sm:text-sm font-sans text-slate-600 leading-relaxed select-text tiptap-content"
-                        dangerouslySetInnerHTML={{ __html: passage.content }}
+                        dangerouslySetInnerHTML={{ __html: renderRichText(passage.content) }}
                       />
                     ) : (
                       <div className="p-3.5 bg-white border rounded border-slate-200 text-xs sm:text-sm font-sans text-slate-600 leading-relaxed whitespace-pre-wrap select-text">
@@ -268,10 +270,10 @@ export function QuestionDetailDialog({
                   )}
                 </div>
               ) : passage?.content ? (
-                passage.content.includes('<') ? (
+                (passage.content.includes('<') || parseRichText(passage.content)) ? (
                   <div
                     className="p-3.5 bg-white border rounded border-slate-200 text-xs sm:text-sm font-sans text-slate-800 leading-relaxed select-text tiptap-content"
-                    dangerouslySetInnerHTML={{ __html: passage.content }}
+                    dangerouslySetInnerHTML={{ __html: renderRichText(passage.content) }}
                   />
                 ) : (
                   <div className="p-3.5 bg-white border rounded border-slate-200 text-xs sm:text-sm font-sans text-slate-800 leading-relaxed whitespace-pre-wrap select-text">
@@ -311,8 +313,8 @@ export function QuestionDetailDialog({
                           Câu {q.order}
                         </span>
                         <span className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
-                          {q.content && q.content.includes('<') ? (
-                            <span dangerouslySetInnerHTML={{ __html: q.content }} />
+                          {q.content && (q.content.includes('<') || parseRichText(q.content)) ? (
+                            <span dangerouslySetInnerHTML={{ __html: renderRichText(q.content) }} />
                           ) : (
                             q.content
                           )}
@@ -470,8 +472,8 @@ export function QuestionDetailDialog({
               {t('detailPage.questionContentTitle')}
             </div>
             <div className="p-3 bg-slate-50 border rounded border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed whitespace-pre-wrap">
-              {question.content && question.content.includes('<') ? (
-                <div dangerouslySetInnerHTML={{ __html: question.content }} />
+              {question.content && (question.content.includes('<') || parseRichText(question.content)) ? (
+                <div dangerouslySetInnerHTML={{ __html: renderRichText(question.content) }} />
               ) : (
                 question.content || '—'
               )}

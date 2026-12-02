@@ -1,0 +1,476 @@
+[
+  {
+    "name": "article",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "ARTICLE",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "runs": [
+            {
+              "text": "Please keep the original wording."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "email",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "EMAIL",
+      "blocks": [
+        {
+          "type": "table",
+          "variant": "key-value",
+          "rows": [
+            [
+              {
+                "runs": [
+                  {
+                    "text": "From",
+                    "marks": [
+                      "bold"
+                    ]
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "Mina <mina@example.com>"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Subject"
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "Meeting"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "runs": [
+            {
+              "text": "Dear colleagues,"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "text": "See you tomorrow.",
+              "marks": [
+                "italic"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "invoice",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "INVOICE",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 2,
+          "runs": [
+            {
+              "text": "Invoice #AB-209"
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "variant": "bordered",
+          "rows": [
+            [
+              {
+                "header": true,
+                "runs": [
+                  {
+                    "text": "Item"
+                  }
+                ]
+              },
+              {
+                "header": true,
+                "runs": [
+                  {
+                    "text": "Price"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Paper"
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "$12.50"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ticket",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "TICKET",
+      "blocks": [
+        {
+          "type": "table",
+          "variant": "key-value",
+          "rows": [
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Passenger"
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "Nguyen An"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Departure"
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "December 2, 2026, 8:30 A.M."
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "schedule",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "SCHEDULE",
+      "blocks": [
+        {
+          "type": "table",
+          "variant": "plain",
+          "rows": [
+            [
+              {
+                "header": true,
+                "runs": [
+                  {
+                    "text": "Winnipeg"
+                  }
+                ]
+              },
+              {
+                "header": true,
+                "runs": [
+                  {
+                    "text": "Toulouse"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "runs": [
+                  {
+                    "text": "7:00 A.M.",
+                    "marks": [
+                      "underline"
+                    ]
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "2:00 P.M."
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "merged-cells",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "FORM",
+      "blocks": [
+        {
+          "type": "table",
+          "variant": "striped",
+          "rows": [
+            [
+              {
+                "header": true,
+                "colspan": 2,
+                "runs": [
+                  {
+                    "text": "Summary"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "rowspan": 2,
+                "align": "center",
+                "paragraphs": [
+                  {
+                    "type": "paragraph",
+                    "runs": [
+                      {
+                        "text": "First line",
+                        "marks": [
+                          "bold"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "runs": [
+                      {
+                        "text": "Second line",
+                        "marks": [
+                          "subscript"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "Value 1"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Value 2",
+                    "marks": [
+                      "superscript"
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "part6-blanks",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "LETTER",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "runs": [
+            {
+              "text": "The meeting "
+            },
+            {
+              "type": "blank",
+              "number": 131
+            },
+            {
+              "text": " tomorrow. "
+            },
+            {
+              "type": "blank",
+              "number": 132
+            },
+            {
+              "type": "blank",
+              "number": 133
+            },
+            {
+              "type": "blank",
+              "number": 134
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "part7-insertion",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "ARTICLE",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "insertionMarker",
+              "number": 1
+            },
+            {
+              "text": " The "
+            },
+            {
+              "text": "company",
+              "marks": [
+                "underline"
+              ]
+            },
+            {
+              "text": " will relocate. "
+            },
+            {
+              "type": "insertionMarker",
+              "number": 2
+            },
+            {
+              "type": "insertionMarker",
+              "number": 3
+            },
+            {
+              "type": "insertionMarker",
+              "number": 4
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "lists-and-image",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "NOTICE",
+      "blocks": [
+        {
+          "type": "bulletList",
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "text": "Bring ID",
+                    "marks": [
+                      "strike"
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "type": "orderedList",
+          "start": 3,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "text": "Register"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "type": "horizontalRule"
+        },
+        {
+          "type": "hardBreak"
+        },
+        {
+          "type": "image",
+          "src": "/media/example.jpg",
+          "alt": "Original graphic"
+        }
+      ]
+    }
+  },
+  {
+    "name": "fully-spanned-row",
+    "document": {
+      "schemaVersion": 1,
+      "documentType": "FORM",
+      "blocks": [
+        {
+          "type": "table",
+          "rows": [
+            [
+              {
+                "runs": [
+                  {
+                    "text": "Spans two rows and columns"
+                  }
+                ],
+                "rowspan": 2,
+                "colspan": 2
+              }
+            ],
+            []
+          ]
+        }
+      ]
+    }
+  }
+]

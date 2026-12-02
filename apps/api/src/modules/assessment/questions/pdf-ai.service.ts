@@ -61,11 +61,14 @@ export class PdfAiService {
     answers?: Express.Multer.File,
   ) {
     await this.checkExam(examId);
-    const validate = (upload?: Express.Multer.File) => {
+    const validate = (upload?: Express.Multer.File, allowImage = false) => {
+      const bytes = upload?.buffer;
+      const isPdf = bytes?.subarray(0, 5).toString() === '%PDF-';
+      const isImage = bytes && (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])));
       if (
         !upload?.buffer?.length ||
         upload.buffer.length > 25 * 1024 * 1024 ||
-        upload.buffer.subarray(0, 5).toString() !== '%PDF-'
+        !(isPdf || (allowImage && isImage))
       ) {
         throw new BadRequestException(
           'Hãy chọn PDF hợp lệ, tối đa 25 MB mỗi file.',
@@ -73,7 +76,7 @@ export class PdfAiService {
       }
       return upload;
     };
-    const source = validate(file);
+    const source = validate(file, true);
     const form = new FormData();
     form.set('exam_id', examId);
     form.set(
@@ -100,6 +103,12 @@ export class PdfAiService {
       `/jobs/${jobId}?exam_id=${encodeURIComponent(examId)}`,
     );
     return this.validateResult(job);
+  }
+
+  async cancel(examId: string, jobId: string) {
+    if (examId !== 'bundle') await this.checkExam(examId);
+    if (!/^[a-f0-9-]{36}$/i.test(jobId)) throw new BadRequestException('Invalid job ID');
+    return this.request(`/jobs/${jobId}/cancel?exam_id=${encodeURIComponent(examId)}`, {method: 'POST'});
   }
 
   private validateResult(job: any) {

@@ -205,7 +205,7 @@ export interface QuestionItem {
 }
 
 export type PassageType =
-  "TEXT" | "EMAIL" | "ADVERTISEMENT" | "ARTICLE" | "NOTICE" | "CHAT";
+  "TEXT" | "CHAT" | "ARTICLE" | "EMAIL" | "LETTER" | "MESSAGE" | "NOTICE" | "ADVERTISEMENT" | "INVOICE" | "RECEIPT" | "TICKET" | "SCHEDULE" | "FORM" | "FORUM" | "MEMO" | "MENU" | "OTHER";
 
 export interface PassageGroupItem {
   _id: string;

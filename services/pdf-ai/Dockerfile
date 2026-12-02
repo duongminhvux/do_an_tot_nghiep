@@ -9,5 +9,6 @@ ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata OMP_THREAD_LIMIT=2
 COPY services/pdf-ai/requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked pip install -r requirements.txt
 COPY services/pdf-ai/*.py ./
+COPY packages/shared-types/src/toeic-document.schema.json ./
 EXPOSE 8003
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8003", "--workers", "1"]

@@ -1,4 +1,5 @@
 """Crop original Reading material; OCR coordinates locate regions, never redraw text."""
+import os
 import re
 from collections import defaultdict
 
@@ -32,7 +33,10 @@ def crop_reading_page(page, words, target, public, page_number, previous=()):
         if rect.width < 20 or rect.height < 4:
             return None
         filename = f'page-{page_number}-{name}.jpg'
-        page.get_pixmap(dpi=180, clip=rect).save(str(target / filename), jpg_quality=90)
+        dpi = max(200, min(300, int(os.getenv('PDF_AI_RENDER_DPI', '240'))))
+        max_side = max(800, min(3000, int(os.getenv('PDF_AI_IMAGE_MAX_SIDE', '1800'))))
+        scale = min(dpi / 72, max_side / max(rect.width, rect.height))
+        page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=rect).save(str(target / filename), jpg_quality=90)
         return f'{public}/{filename}'
 
     # Continue a multi-page exercise until the next explicitly printed header.

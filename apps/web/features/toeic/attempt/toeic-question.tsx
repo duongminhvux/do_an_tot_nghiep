@@ -1,5 +1,6 @@
 "use client";
 
+import { ToeicRichText } from "@repo/ui/toeic-rich-text";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Headphones, Lightbulb, Loader2, Play, RotateCcw, X, ZoomIn } from "lucide-react";
@@ -270,7 +271,7 @@ export function QuestionMedia({
           audioIdentity={audioIdentity}
         />
       )}
-      {content && <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800 sm:text-base">{content}</p>}
+      {content && <ToeicRichText content={content} className="text-sm leading-7 text-slate-800 sm:text-base" />}
     </div>
   );
 }

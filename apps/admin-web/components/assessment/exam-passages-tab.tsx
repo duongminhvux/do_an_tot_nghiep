@@ -1,5 +1,7 @@
 'use client';
 
+import { renderRichText, parseRichText } from '@repo/shared-types/toeic-document';
+
 import { useListPagination } from '@/hooks/use-list-pagination';
 import { ListPagination } from '@/components/ui/list-pagination';
 import React from 'react';
@@ -144,10 +146,10 @@ export function ExamPassagesTab({ passagesList }: ExamPassagesTabProps) {
                           </div>
                         )}
                         {cp.content && (
-                          cp.content.includes('<') ? (
+                          (cp.content.includes('<') || parseRichText(cp.content)) ? (
                             <div
                               className="text-slate-600 text-xs line-clamp-4 leading-relaxed tiptap-content"
-                              dangerouslySetInnerHTML={{ __html: cp.content }}
+                              dangerouslySetInnerHTML={{ __html: renderRichText(cp.content) }}
                             />
                           ) : (
                             <p className="text-slate-600 text-xs line-clamp-4 leading-relaxed whitespace-pre-wrap">
@@ -170,10 +172,10 @@ export function ExamPassagesTab({ passagesList }: ExamPassagesTabProps) {
                       </div>
                     )}
                     {p.content && (
-                      p.content.includes('<') ? (
+                      (p.content.includes('<') || parseRichText(p.content)) ? (
                         <div
                           className="text-slate-600 text-xs bg-white p-3.5 rounded-lg border border-slate-200/90 leading-relaxed line-clamp-6 tiptap-content"
-                          dangerouslySetInnerHTML={{ __html: p.content }}
+                          dangerouslySetInnerHTML={{ __html: renderRichText(p.content) }}
                         />
                       ) : (
                         <p className="text-slate-600 text-xs bg-white p-3.5 rounded-lg border border-slate-200/90 leading-relaxed line-clamp-6 whitespace-pre-wrap">

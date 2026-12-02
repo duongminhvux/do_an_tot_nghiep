@@ -1,0 +1,18 @@
+.toeic-rich-text, .tiptap-content { overflow-wrap: anywhere; line-height: 1.75; }
+.toeic-rich-text p, .tiptap-content p { margin: .5em 0; white-space: pre-wrap; }
+.toeic-rich-text table, .tiptap-content table { border-collapse: collapse; min-width: 20rem; width: 100%; table-layout: auto; }
+.toeic-rich-text td, .toeic-rich-text th, .tiptap-content td, .tiptap-content th { border: 1px solid #94a3b8; padding: .4rem .65rem; vertical-align: top; min-width: 3rem; position: relative; box-sizing: border-box; }
+.toeic-rich-text th, .tiptap-content th { font-weight: 700; background: #f1f5f9; }
+.toeic-rich-text table[data-variant='plain'] :is(td,th), .tiptap-content table[data-variant='plain'] :is(td,th),
+.toeic-rich-text table[data-variant='key-value'] :is(td,th), .tiptap-content table[data-variant='key-value'] :is(td,th) { border: 0; background: transparent; }
+.toeic-rich-text table[data-variant='key-value'] td:first-child, .tiptap-content table[data-variant='key-value'] td:first-child { font-weight: 700; }
+.toeic-rich-text table[data-variant='striped'] tr:nth-child(even), .tiptap-content table[data-variant='striped'] tr:nth-child(even) { background: #f1f5f9; }
+.toeic-rich-text img, .tiptap-content img { max-width: 100%; height: auto; }
+.toeic-rich-text h1, .toeic-rich-text h2, .toeic-rich-text h3, .tiptap-content :is(h1,h2,h3) { font-weight: 700; margin: .75em 0 .4em; }
+.toeic-rich-text h1, .tiptap-content h1 { font-size: 1.5em; }
+.toeic-rich-text h2, .tiptap-content h2 { font-size: 1rem; }
+.toeic-rich-text h3, .tiptap-content h3 { font-size: .875rem; }
+.toeic-rich-text ul, .tiptap-content ul { list-style: disc; padding-left: 1.5em; }
+.toeic-rich-text ol, .tiptap-content ol { list-style: decimal; padding-left: 1.5em; }
+.toeic-rich-text [data-blank], .tiptap-content [data-blank], .toeic-rich-text [data-insertion-marker], .tiptap-content [data-insertion-marker] { font-weight: 700; white-space: nowrap; }
+.tiptap-content .tableWrapper { overflow-x: auto; }

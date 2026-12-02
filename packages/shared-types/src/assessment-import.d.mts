@@ -22,13 +22,15 @@ export interface ImportPassage {
   id: string;
   tempId: string;
   groupTempId?: string;
-  type: "TEXT" | "EMAIL" | "ADVERTISEMENT" | "ARTICLE" | "NOTICE" | "CHAT";
+  type: "TEXT" | "CHAT" | "ARTICLE" | "EMAIL" | "LETTER" | "MESSAGE" | "NOTICE" | "ADVERTISEMENT" | "INVOICE" | "RECEIPT" | "TICKET" | "SCHEDULE" | "FORM" | "FORUM" | "MEMO" | "MENU" | "OTHER";
   title?: string;
   content: string;
   imageUrl?: string;
   audioUrl?: string;
   order?: number;
   inputMode?: "TEXT" | "IMAGE";
+  sourceImages?: string[];
+  extractionWarnings?: string[];
 }
 export interface ImportGroup {
   id: string;

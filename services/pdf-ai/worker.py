@@ -22,6 +22,10 @@ def process(job_id: str):
         raise FileNotFoundError('Unknown job')
     if state.get('state') == 'completed':
         return True
+    if (ROOT / job_id / 'cancel-requested').exists():
+        state.update(state='failed', cancelRequested=True, error='Import cancelled by administrator', finishedAt=time.time())
+        pdf_app.persist_job(state)
+        return True
     directory = ROOT / job_id
     meta = json.loads((directory / 'input.json').read_text(encoding='utf8'))
     # Acknowledge retired jobs so old messages cannot block PDF imports.
@@ -40,7 +44,7 @@ def process(job_id: str):
     else:
         pdf_app.run_job(job_id, files['file'], files.get('answers'))
     final = pdf_app.read_saved_job(job_id)
-    return final is not None and final.get('state') == 'completed'
+    return final is not None and (final.get('state') == 'completed' or final.get('cancelRequested'))
 
 
 def main():

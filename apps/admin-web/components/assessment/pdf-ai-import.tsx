@@ -86,15 +86,15 @@ export function PdfAiImport({
     if (!file || busy) return;
     if (
       [file, answers].some(
-        (f) =>
+        (f, index) =>
           f &&
-          (f.size > 25 * 1024 * 1024 || !f.name.toLowerCase().endsWith(".pdf")),
+          (f.size > 25 * 1024 * 1024 || !(index === 0 ? /\.(pdf|png|jpe?g)$/i : /\.pdf$/i).test(f.name)),
       )
     ) {
       setError(
         tr(
-          "Chỉ chọn PDF, tối đa 25 MB mỗi file.",
-          "Select PDF files up to 25 MB each.",
+          "Chọn PDF/PNG/JPEG, tối đa 25 MB mỗi file.",
+          "Select PDF/PNG/JPEG files up to 25 MB each.",
         ),
       );
       return;
@@ -154,7 +154,7 @@ export function PdfAiImport({
             {tr("PDF đề thi", "Exam PDF")}
             <input
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               disabled={busy || Boolean(job?.result)}
               className="block w-full"
               onChange={(e) => setFile(e.target.files?.[0])}
@@ -193,6 +193,7 @@ export function PdfAiImport({
             {job?.total ? `(${job.current}/${job.total})` : ""}
           </p>
         )}
+        {running && jobId && <button className={button} onClick={() => void pdfAiService.cancel(exam._id, jobId).catch(err => setError(errorMessage(err)))}>{tr('Hủy xử lý', 'Cancel import')}</button>}
       </div>
       {error && (
         <div

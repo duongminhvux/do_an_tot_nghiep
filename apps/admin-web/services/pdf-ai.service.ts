@@ -78,6 +78,10 @@ export const pdfAiService = {
   async retryLearningTransfer() {
     await apiClient.post("/admin/pdf-ai/learning/retry");
   },
+  async cancel(examId: string, jobId: string) {
+    const route = examId === 'bundle' ? `/admin/pdf-ai/bundle-jobs/${jobId}/cancel` : `/admin/exams/${examId}/pdf-ai/jobs/${jobId}/cancel`;
+    await apiClient.post(route, {}, {timeout: 35_000});
+  },
   async startBundle(
     testNumber: number,
     files: Record<"lc" | "rc" | "lc_answers" | "rc_answers", File> & {lc_script?: File},

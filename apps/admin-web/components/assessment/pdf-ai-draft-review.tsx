@@ -73,8 +73,8 @@ export function PdfAiDraftReview({
           : "Đề đang ở trạng thái nháp. Kiểm tra và lưu từng Part; câu hỏi còn thiếu dữ liệu sẽ được đánh dấu và chặn lưu."}
       </div>
       <p className="text-sm text-slate-600">
-        {en ? "Parts 6–7 use original PDF images for shared reading passages. Individual questions and answer choices remain editable text."
-          : "Part 6–7 dùng ảnh gốc PDF cho bài đọc/email phía trên. Từng câu hỏi bên dưới và các lựa chọn đáp án là chữ, có thể chỉnh sửa."}
+        {en ? "Parts 6–7 support editable reading documents with original images for comparison. Vision failures retain the source image and a review warning."
+          : "Part 6–7 hỗ trợ chỉnh sửa bài đọc và đối chiếu ảnh gốc. Vùng Vision lỗi giữ ảnh nguồn và cảnh báo để kiểm tra."}
       </p>
       <div className="flex flex-wrap gap-2">
         {result.parts.map((p) => (

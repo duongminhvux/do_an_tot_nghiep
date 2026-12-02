@@ -1,12 +1,6 @@
+import { PASSAGE_TYPES, parseRichText } from "./toeic-document.mjs";
 const keys = ["A", "B", "C", "D"];
-const passageTypes = [
-  "TEXT",
-  "EMAIL",
-  "ADVERTISEMENT",
-  "ARTICLE",
-  "NOTICE",
-  "CHAT",
-];
+const passageTypes = PASSAGE_TYPES;
 const questionPattern =
   /^(?:(?:(?:câu|cau|question|q)\s*)?(\d+)[.):/\-]\s*|\[(?:QUESTION|CÂU|CAU)(?:\s+(\d+))?\]\s*)(.*)$/i;
 const groupPattern =
@@ -452,6 +446,9 @@ export function validateImportDraft(
           pt,
         );
       passageIds.add(pid);
+      try { parseRichText(p.content); } catch (error) {
+        issue(`Nội dung rich text không hợp lệ: ${error.message}`, `Invalid rich text: ${error.message}`, pt);
+      }
       if (p.type && !passageTypes.includes(p.type))
         issue("Loại đoạn văn không hợp lệ.", "Invalid passage type.", pt);
       if ([6, 7].includes(part)) {

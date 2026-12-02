@@ -33,6 +33,10 @@ class BundleOptionsDto {
 export class PdfAiBundleController {
   constructor(private readonly pdfAi: PdfAiService, private readonly learning: PdfAiLearningService) {}
 
+  @RequirePermissions('ai_import.create', 'toeic.import')
+  @Post('bundle-jobs/:jobId/cancel')
+  cancel(@Param('jobId') jobId: string) { return this.pdfAi.cancel('bundle', jobId); }
+
   @RequirePermissions('ai_import.learning.read')
   @Get('learning')
   learningOverview() { return this.learning.overview(); }
@@ -82,6 +86,10 @@ export class PdfAiBundleController {
 @AdminController('exams/:examId/pdf-ai')
 export class PdfAiController {
   constructor(private readonly pdfAi: PdfAiService) {}
+
+  @RequirePermissions('ai_import.create', 'toeic.import')
+  @Post('jobs/:jobId/cancel')
+  cancel(@Param('examId') examId: string, @Param('jobId') jobId: string) { return this.pdfAi.cancel(examId, jobId); }
 
   @RequirePermissions('ai_import.create', 'toeic.import')
   @Post('jobs')

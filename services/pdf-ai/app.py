@@ -61,7 +61,7 @@ def submit_to_broker(job_id: str):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": os.getenv("OLLAMA_MODEL", "qwen2.5:7b")}
+    return {"status": "ok", "model": os.getenv("OLLAMA_MODEL", "qwen3-vl:4b-instruct-q4_K_M")}
 
 
 @app.get('/learning')
@@ -87,16 +87,32 @@ def learning_review(sample_id: str, decision: dict):
         raise HTTPException(400, str(exc))
 
 
-async def read_upload(file: UploadFile) -> bytes:
+async def read_upload(file: UploadFile, allow_image=False) -> bytes:
     data = await file.read(LIMIT + 1)
     await file.close()
-    if not data or len(data) > LIMIT or not data.startswith(b"%PDF-"):
+    if not data or len(data) > LIMIT:
         raise HTTPException(400, "Chỉ hỗ trợ PDF có nội dung, tối đa 25 MB mỗi file.")
+    if allow_image and (data.startswith(b'\x89PNG\r\n\x1a\n') or data.startswith(b'\xff\xd8\xff')):
+        import pymupdf
+        try:
+            with pymupdf.open(stream=data) as image:
+                bounds = image[0].rect
+                if bounds.width * bounds.height > 40_000_000 or max(bounds.width, bounds.height) > 20_000:
+                    raise ValueError('Image dimensions exceed the import limit')
+                return image.convert_to_pdf()
+        except Exception as exc:
+            raise HTTPException(400, 'Ảnh PNG/JPEG không hợp lệ hoặc quá lớn.') from exc
+    if not data.startswith(b'%PDF-'):
+        raise HTTPException(400, 'Chỉ hỗ trợ PDF, PNG hoặc JPEG; tối đa 25 MB.')
     return data
 
 
 def run_job(job_id: str, pdf: bytes, answers: bytes | None, bundle=None, test_number=1):
+    def cancelled():
+        return (Path(os.getenv('PDF_AI_ASSET_DIR', '/app/assets')) / job_id / 'cancel-requested').exists()
     def progress(current, total, message):
+        if cancelled():
+            raise InterruptedError('Import cancelled by administrator')
         with lock:
             jobs[job_id].update(state="running", current=current, total=total, message=message)
             snapshot = dict(jobs[job_id])
@@ -104,13 +120,17 @@ def run_job(job_id: str, pdf: bytes, answers: bytes | None, bundle=None, test_nu
     try:
         progress(0, 0, "Đang đọc PDF")
         learning.retain_sources(job_id, bundle if bundle else {'file': pdf, **({'answers': answers} if answers else {})}, test_number)
-        result = analyze_bundle(bundle, test_number, job_id, progress) if bundle else analyze(pdf, answers, progress)
+        result = analyze_bundle(bundle, test_number, job_id, progress, cancel=cancelled) if bundle else analyze(pdf, answers, progress, job_id=job_id, cancel=cancelled)
+        if cancelled():
+            raise InterruptedError('Import cancelled by administrator')
         learning.retain_baseline(job_id, result)
         with lock:
             jobs[job_id].update(state="completed", result=result, finishedAt=time.time())
     except Exception as exc:
         with lock:
             jobs[job_id].update(state="failed", error=str(exc), finishedAt=time.time())
+            if cancelled():
+                jobs[job_id]['cancelRequested'] = True
     finally:
         with lock:
             snapshot = dict(jobs[job_id])
@@ -122,7 +142,7 @@ def run_job(job_id: str, pdf: bytes, answers: bytes | None, bundle=None, test_nu
 
 @app.post("/jobs", status_code=202)
 async def create_job(exam_id: str = Form(...), file: UploadFile = File(...), answers: UploadFile | None = File(None)):
-    pdf = await read_upload(file)
+    pdf = await read_upload(file, allow_image=True)
     key = await read_upload(answers) if answers else None
     with lock:
         now = time.time()
@@ -183,6 +203,17 @@ def get_job(job_id: str, exam_id: str):
             if len(recognized) == result['listeningScript'].get('questions'):
                 result['listeningScript'].setdefault('missingQuestions', sorted(set(range(1, 101)) - recognized))
         return response
+
+
+@app.post('/jobs/{job_id}/cancel')
+def cancel_job(job_id: str, exam_id: str):
+    job = get_job(job_id, exam_id)
+    if job['state'] in ('completed', 'failed'):
+        return {'cancelRequested': False, 'state': job['state']}
+    directory = Path(os.getenv('PDF_AI_ASSET_DIR', '/app/assets')) / job_id
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'cancel-requested').touch()
+    return {'cancelRequested': True}
 
 
 @app.post("/bundle-jobs", status_code=202)

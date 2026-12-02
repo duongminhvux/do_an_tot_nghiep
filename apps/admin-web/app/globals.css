@@ -1,3 +1,4 @@
+@import "@repo/shared-types/toeic-rich-text.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
@@ -163,42 +164,6 @@
   color: #94a3b8;
   pointer-events: none;
   height: 0;
-}
-
-/* Tiptap Table Styling */
-.tiptap-content table,
-.tiptap-table {
-  border-collapse: collapse;
-  margin: 0.75rem 0;
-  table-layout: auto;
-  width: 100%;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-}
-
-.tiptap-content table td,
-.tiptap-content table th,
-.tiptap-table td,
-.tiptap-table th {
-  border: 1px solid #cbd5e1;
-  box-sizing: border-box;
-  min-width: 2rem;
-  padding: 0.5rem 0.75rem;
-  position: relative;
-  vertical-align: top;
-  text-align: left;
-  font-size: 0.8125rem;
-}
-
-.tiptap-content table th,
-.tiptap-table th {
-  font-weight: 700;
-  background-color: #f1f5f9;
-  color: #0f172a;
-}
-
-.tiptap-content table tr:nth-child(even) td {
-  background-color: #f8fafc;
 }
 
 .tiptap-content table .selectedCell:after,

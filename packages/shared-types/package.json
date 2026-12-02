@@ -18,7 +18,9 @@
     "./active-time": "./src/active-time.mjs",
     "./exam-timing": "./src/exam-timing.mjs",
     "./exam-checks": "./src/exam-checks.mjs",
-    "./dictation-settings": "./src/dictation-settings.mjs"
+    "./dictation-settings": "./src/dictation-settings.mjs",
+    "./toeic-document": "./src/toeic-document.mjs",
+    "./toeic-rich-text.css": "./src/toeic-rich-text.css"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

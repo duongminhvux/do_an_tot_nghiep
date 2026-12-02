@@ -2,13 +2,9 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Table } from '@tiptap/extension-table';
-import { TableRow } from '@tiptap/extension-table-row';
-import { TableCell } from '@tiptap/extension-table-cell';
-import { TableHeader } from '@tiptap/extension-table-header';
+import { createToeicEditorExtensions } from './toeic-extensions';
+import { parseRichText, renderRichText, richTextPlainText, validateTiptap } from '@repo/shared-types/toeic-document';
 import {
   Bold,
   Italic,
@@ -33,6 +29,7 @@ import { cn } from '@/lib/utils';
 
 interface TiptapEditorProps {
   value: string;
+  outputFormat?: "html" | "json";
   onChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
@@ -45,6 +42,7 @@ interface TiptapEditorProps {
 
 export function TiptapEditor({
   value,
+  outputFormat = "html",
   onChange,
   placeholder = 'Nhập nội dung bài đọc tại đây...',
   disabled = false,
@@ -57,6 +55,7 @@ export function TiptapEditor({
   const [blankNum, setBlankNum] = useState<string>(
     nextBlankNumber !== undefined && nextBlankNumber !== null ? String(nextBlankNumber) : '131'
   );
+  const [preview, setPreview] = useState(false);
   const [showTableMenu, setShowTableMenu] = useState(false);
   const tableMenuRef = useRef<HTMLDivElement>(null);
 
@@ -80,27 +79,13 @@ export function TiptapEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [2, 3],
-        },
-      }),
-      Underline,
+      ...createToeicEditorExtensions(),
       Placeholder.configure({
         placeholder,
         emptyEditorClass: 'is-editor-empty',
       }),
-      Table.configure({
-        resizable: true,
-        HTMLAttributes: {
-          class: 'tiptap-table',
-        },
-      }),
-      TableRow,
-      TableHeader,
-      TableCell,
     ],
-    content: value || '',
+    content: parseRichText(value) || renderRichText(value) || '',
     editable: !disabled,
     editorProps: {
       attributes: {
@@ -112,23 +97,18 @@ export function TiptapEditor({
       },
     },
     onUpdate: ({ editor }) => {
-      const html = editor.getHTML();
-      // If editor only has empty paragraph, return empty string
-      if (html === '<p></p>') {
-        onChange('');
-      } else {
-        onChange(html);
-      }
+      const doc = validateTiptap(editor.getJSON());
+      onChange(editor.isEmpty ? '' : outputFormat === 'json' ? JSON.stringify(doc) : editor.getHTML());
     },
     immediatelyRender: false,
   });
 
   // Keep editor content in sync when value changes from outside
   useEffect(() => {
-    if (editor && value !== editor.getHTML()) {
-      editor.commands.setContent(value || '', { emitUpdate: false });
+    if (editor && value !== (outputFormat === 'json' ? JSON.stringify(editor.getJSON()) : editor.getHTML())) {
+      editor.commands.setContent(parseRichText(value) || renderRichText(value) || '', { emitUpdate: false });
     }
-  }, [value, editor]);
+  }, [value, editor, outputFormat]);
 
   // Keep editable state synced
   useEffect(() => {
@@ -144,11 +124,8 @@ export function TiptapEditor({
   // Chèn ô trống dạng TOEIC: ví dụ: _____ [131] _____
   const insertToeicBlank = (numStr?: string) => {
     const targetNum = (numStr || blankNum || '131').trim();
-    editor
-      .chain()
-      .focus()
-      .insertContent(` <strong>_____ [${targetNum}] _____</strong> `)
-      .run();
+    if (!/^\d+$/.test(targetNum) || Number(targetNum) < 1 || Number(targetNum) > 1000) return;
+    editor.chain().focus().insertContent({type: 'blank', attrs: {number: Number(targetNum)}}).run();
 
     // Gọi callback để đồng bộ tạo câu hỏi con bên dưới
     if (onInsertBlank) {
@@ -405,6 +382,19 @@ export function TiptapEditor({
 
         <span className="w-px h-4 bg-slate-200 mx-0.5" />
 
+        <select aria-label="Text alignment" disabled={disabled} value={editor.getAttributes('paragraph').textAlign || 'left'} onChange={e => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', {textAlign: e.target.value}).run()}>
+          {['left', 'center', 'right', 'justify'].map(v => <option key={v} value={v}>{v}</option>)}
+        </select>
+        <button type="button" disabled={disabled} onClick={() => {
+          const src = window.prompt('URL hình ảnh (http/https hoặc /media/...)');
+          if (src && (/^https?:\/\//i.test(src) || /^\/(?!\/)/.test(src))) editor.chain().focus().insertContent({type: 'image', attrs: {src, alt: ''}}).run();
+        }}>Chèn ảnh</button>
+        <button type="button" disabled={disabled} onClick={() => {
+          const number = Number(window.prompt('Vị trí chèn câu (1–4)', '1'));
+          if (Number.isInteger(number) && number >= 1 && number <= 4) editor.chain().focus().insertContent({type: 'insertionMarker', attrs: {number}}).run();
+        }}>[1]–[4]</button>
+        <button type="button" disabled={disabled} onClick={() => editor.chain().focus().toggleMark('superscript').run()}>x²</button>
+        <button type="button" disabled={disabled} onClick={() => editor.chain().focus().toggleMark('subscript').run()}>x₂</button>
         {/* Clear formatting */}
         <button
           type="button"
@@ -478,12 +468,17 @@ export function TiptapEditor({
       </div>
 
       {/* ── Contextual Table Toolbar (Hiển thị khi con trỏ ở trong Bảng) ── */}
-      {isInsideTable && (
+      {isInsideTable && !disabled && (
         <div className="flex items-center flex-wrap gap-1 px-2 py-1 bg-teal-50/90 border-b border-teal-200/80 text-[11px] text-teal-950 animate-in fade-in duration-150">
           <span className="font-bold flex items-center gap-1 mr-1 text-teal-800">
             <TableIcon className="h-3.5 w-3.5" /> Thao tác bảng:
           </span>
 
+          <select aria-label="Table variant" value={editor.getAttributes('table').variant || 'bordered'} onChange={e => editor.chain().focus().updateAttributes('table', {variant: e.target.value}).run()}>
+            {['plain', 'bordered', 'key-value', 'striped'].map(v => <option key={v} value={v}>{v}</option>)}
+          </select>
+          <button type="button" onClick={() => editor.chain().focus().mergeCells().run()}>Gộp ô</button>
+          <button type="button" onClick={() => editor.chain().focus().splitCell().run()}>Tách ô</button>
           {/* Dòng */}
           <button
             type="button"
@@ -565,13 +560,14 @@ export function TiptapEditor({
 
       {/* ── Editor Canvas (Trực quan WYSIWYG) ── */}
       <div className="relative bg-white cursor-text" onClick={() => editor.chain().focus().run()}>
-        <EditorContent editor={editor} />
+        <button type="button" onClick={(event) => { event.stopPropagation(); setPreview(value => !value); }} className="m-2 rounded border px-2 py-1 text-xs">{preview ? 'Chỉnh sửa' : 'Xem trước'}</button>
+        {preview ? <div className="toeic-rich-text p-3.5 text-sm" dangerouslySetInnerHTML={{__html: renderRichText(editor.getJSON())}} /> : <EditorContent editor={editor} />}
       </div>
 
       {/* Helper Footer */}
       <div className="px-3 py-1.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
         <span>Hỗ trợ in đậm, nghiêng, chữ thường, điền bảng biểu (Part 7) và chèn ô trống (Part 6).</span>
-        <span>{value ? value.replace(/<[^>]*>/g, '').length : 0} ký tự</span>
+        <span>{richTextPlainText(value).length} ký tự</span>
       </div>
     </div>
   );

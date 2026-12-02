@@ -384,6 +384,8 @@ export const ACTIVATION_ROUTE_POLICIES = [
 
 /** Additional reviewed community management and administrator self-service routes. */
 export const EXTENDED_ROUTE_POLICIES = [
+  {"method":"POST","path":"/api/admin/pdf-ai/bundle-jobs/:jobId/cancel","policy":"ai_import.create & toeic.import","file":"apps/api/src/modules/assessment/questions/pdf-ai.controller.ts","controller":"PdfAiBundleController","handler":"cancel","sse":false},
+  {"method":"POST","path":"/api/admin/exams/:examId/pdf-ai/jobs/:jobId/cancel","policy":"ai_import.create & toeic.import","file":"apps/api/src/modules/assessment/questions/pdf-ai.controller.ts","controller":"PdfAiController","handler":"cancel","sse":false},
   {"method":"GET","path":"/api/admin/media-library/users/items","policy":"media_library.read & users.read","file":"apps/api/src/modules/media-library/media-library.module.ts","controller":"UserMediaController","handler":"list","sse":false},
   {"method":"GET","path":"/api/admin/media-library/users/items/:id","policy":"media_library.read & users.read","file":"apps/api/src/modules/media-library/media-library.module.ts","controller":"UserMediaController","handler":"detail","sse":false},
   {"method": "GET", "path": "/api/admin/users/:id/exercises/toeic", "policy": "users.read & toeic.attempts.read", "file": "apps/api/src/modules/users/admin-user-exercises.controller.ts", "controller": "AdminUserExercisesController", "handler": "toeic", "sse": false},

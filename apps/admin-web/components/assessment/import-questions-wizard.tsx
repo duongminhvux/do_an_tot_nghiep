@@ -33,6 +33,8 @@ import {
   type TemplateFormat,
 } from "./import-template-export";
 import { ImageUploadField } from "./image-upload-field";
+import { TiptapEditor } from "./tiptap-editor";
+import { PASSAGE_TYPES, renderRichText } from "@repo/shared-types/toeic-document";
 import { AutoResizeTextarea } from "./auto-resize-textarea";
 import { QuestionSavingStatus } from "./question-saving-status";
 
@@ -270,7 +272,8 @@ export function ImportQuestionsWizard({
           passages: g.passages.map((p) => ({
             tempId: p.id,
             type: p.type,
-            content: p.content.trim(),
+            // Keep the existing HTML API contract until the storage redesign.
+            content: renderRichText(p.content.trim()),
             audioUrl: p.audioUrl?.trim(),
             imageUrl: p.imageUrl?.trim(),
           })),
@@ -1170,6 +1173,15 @@ export function ImportQuestionsWizard({
                             <h3 className="text-sm font-semibold">
                               {tr("Đoạn", "Passage")} {pi + 1}
                             </h3>
+                            <div className="flex gap-2">
+                              {[[-1, '↑'], [1, '↓']].map(([delta, label]) => <button key={label} type="button" aria-label={delta === -1 ? 'Move passage up' : 'Move passage down'} disabled={locked || pi + Number(delta) < 0 || pi + Number(delta) >= g.passages.length} onClick={() => setDraft(prev => ({...prev, groups: prev.groups.map(item => {
+                                if (item.id !== g.id) return item;
+                                const passages = [...item.passages];
+                                const target = pi + Number(delta);
+                                [passages[pi], passages[target]] = [passages[target]!, passages[pi]!];
+                                return {...item, passages: passages.map((passage, i) => ({...passage, order: i + 1}))};
+                              })}))}>{label}</button>)}
+                            </div>
                             {g.passages.length > 1 && (
                               <button
                                 type="button"
@@ -1205,6 +1217,11 @@ export function ImportQuestionsWizard({
                               </button>
                             )}
                           </div>
+                          <label className="block text-xs">Document type
+                            <select className={fieldClass} value={p.type || 'TEXT'} disabled={locked} onChange={e => updatePassage(g.id, p.id, {type: e.target.value as typeof p.type})}>
+                              {PASSAGE_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                            </select>
+                          </label>
                           {[6, 7].includes(part.id) && (
                             <label className="block space-y-1 text-xs text-slate-600">
                               {tr(
@@ -1286,16 +1303,17 @@ export function ImportQuestionsWizard({
                               {part.hasAudio
                                 ? tr("Transcript", "Transcript")
                                 : tr("Nội dung bài đọc", "Passage text")}
-                              <AutoResizeTextarea
-                                minRows={5}
-                                value={p.content}
-                                onChange={(e) =>
-                                  updatePassage(g.id, p.id, {
-                                    content: e.target.value,
-                                  })
-                                }
-                                className={fieldClass}
-                              />
+                              <div className="grid gap-4 lg:grid-cols-2">
+                                <div className="max-h-[32rem] overflow-auto rounded border bg-slate-50 p-2">
+                                  {p.sourceImages?.length ? p.sourceImages.map((src) => (
+                                    <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Original document" className="mb-2 w-full" /></a>
+                                  )) : <p>{tr("Chưa có ảnh đối chiếu", "No source preview")}</p>}
+                                </div>
+                                <div className="min-w-0 space-y-2">
+                                  {p.extractionWarnings?.map((warning, i) => <p key={i} className="text-amber-700">{warning}</p>)}
+                                  <TiptapEditor outputFormat="json" value={p.content} onChange={(content) => updatePassage(g.id, p.id, {content})} disabled={locked} showToeicBlankHelper={part.id === 6} />
+                                </div>
+                              </div>
                             </label>
                           )}
                           {issues

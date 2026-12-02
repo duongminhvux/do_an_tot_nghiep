@@ -47,7 +47,9 @@ class ReadingImagesTest(unittest.TestCase):
             self.assertEqual(len(layout['exercises']), 1)
             self.assertEqual(layout['questions'], {})
             passage = pymupdf.Pixmap(str(Path(directory) / layout['exercises'][0]['imageUrl'].split('/')[-1]))
-            self.assertLess(passage.height, 900)  # Stops above the question at y=400.
+            # Check source geometry independently of the configurable rendering DPI.
+            self.assertLess(passage.height / passage.width, .7)
+            self.assertLessEqual(max(passage.width, passage.height), 1801)
 
     def test_question_only_continuation_has_no_blank_passage_image(self):
         with tempfile.TemporaryDirectory() as directory, pymupdf.open() as doc:

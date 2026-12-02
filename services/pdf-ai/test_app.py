@@ -25,6 +25,28 @@ class JobPersistenceTest(unittest.TestCase):
         app.persist_job(self.job)
         self.assertEqual(app.get_job(self.job['id'],'bundle'),self.job)
 
+    def test_cancellation_checks_exam_scope_and_creates_a_worker_signal(self):
+        self.job['state'] = 'running'
+        app.jobs[self.job['id']] = self.job
+        with self.assertRaises(HTTPException):
+            app.cancel_job(self.job['id'], 'another-exam')
+        self.assertEqual(app.cancel_job(self.job['id'], 'bundle'), {'cancelRequested': True})
+        self.assertTrue(Path(self.directory.name, self.job['id'], 'cancel-requested').exists())
+
+    def test_image_upload_is_normalized_without_changing_question_storage(self):
+        import asyncio
+        import pymupdf
+        from io import BytesIO
+        from fastapi import UploadFile
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=100, height=100)
+            page.insert_text((10,20), 'Image')
+            image = page.get_pixmap().tobytes('png')
+        result = asyncio.run(app.read_upload(UploadFile(filename='source.png', file=BytesIO(image)), allow_image=True))
+        self.assertTrue(result.startswith(b'%PDF-'))
+        with self.assertRaises(HTTPException):
+            asyncio.run(app.read_upload(UploadFile(filename='answers.png', file=BytesIO(image))))
+
     def test_saved_job_still_checks_exam_scope(self):
         app.persist_job(self.job)
         with self.assertRaises(HTTPException) as error:
