@@ -1,6 +1,7 @@
 # Add to either docker-compose.yml or compose.infra.yml for CUDA ASR only.
 services:
   asr-service:
+    image: ${COMPOSE_PROJECT_NAME:-vocalearn-postgres}-asr-service:cuda
     build:
       dockerfile: services/asr-service/Dockerfile.gpu
     environment:

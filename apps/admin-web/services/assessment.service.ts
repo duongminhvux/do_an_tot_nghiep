@@ -23,6 +23,23 @@ import {
 } from "@/types";
 
 export const examService = {
+  async swapQuestionOrder(examId: string, first: string, second: string) {
+    await apiClient.patch(`/admin/questions/exam/${examId}/order`, { first, second });
+  },
+  async duplicate(examId: string, name: string) {
+    const response = await apiClient.post<ApiResponse<ExamItem>>(
+      `/admin/exams/${examId}/duplicate`, { name },
+    );
+    return response.data.data;
+  },
+  async checkBankImport(part: number, questions: {
+    content: string; correctAnswer: string; audioUrl?: string; imageUrl?: string; grouped: boolean;
+  }[]) {
+    const response = await apiClient.post<ApiResponse<{ number: number; answerConflict: boolean; checkContext: boolean }[]>>(
+      "/admin/questions/bank/check-import", { part, questions },
+    );
+    return response.data.data;
+  },
   getAttempts: async (
     examId: string,
     params?: {

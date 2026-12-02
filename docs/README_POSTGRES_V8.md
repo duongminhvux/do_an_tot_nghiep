@@ -59,4 +59,4 @@ remain optional. Running the two Compose projects at once will cause port confli
 
 ## Never claim completion from only `docker compose config` or syntax scans
 
-See `POSTGRES_OVERHAUL_AUDIT.json` for machine-checked results and outstanding blockers.
+Run `python scripts/audit-postgres.py` from the repository root to generate a static report at `.tmp/audits/POSTGRES_OVERHAUL_AUDIT.json`.

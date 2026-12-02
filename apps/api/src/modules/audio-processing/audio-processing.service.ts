@@ -177,7 +177,7 @@ export class AudioProcessingService {
     const stored = await this.mediaStorage.saveBuffer(storageKey, file.buffer);
     const meta = this.uploadedMeta(storageKey, this.hash({ part: question.part, content: question.content, options: question.options }));
     const updated = await this.writeAudio('questions',question._id, { fields: { audioUrl: stored.url, audioMeta: meta } });
-    await this.cleanupReplacedLocalAudio(question.audioUrl, question.audioMeta?.storageKey, storageKey);
+    // The previous audio can still be referenced by a TOEIC bank version or attempt.
     return updated;
   }
 
@@ -192,7 +192,6 @@ export class AudioProcessingService {
     const stored = await this.mediaStorage.saveBuffer(storageKey, file.buffer);
     const meta = this.uploadedMeta(storageKey, this.hash({ part: group.part, content: passage.content || '' }));
     const updated = await this.writeAudio('passages',passage._id, { fields: { audioUrl: stored.url, audioMeta: meta } });
-    await this.cleanupReplacedLocalAudio(passage.audioUrl, passage.audioMeta?.storageKey, storageKey);
     return updated;
   }
 
@@ -309,7 +308,6 @@ export class AudioProcessingService {
       const stored = await this.mediaStorage.saveBuffer(storageKey, result.audio);
       const meta = this.audioMeta(storageKey, 'en-US', [...new Set(sequence.map((item) => item.voiceId))], sequence[0]!.speed, scriptHash, result, sequence);
       const updated = await this.writeAudio('questions',question._id, { fields: { audioUrl: stored.url, audioMeta: meta } });
-      await this.cleanupReplacedLocalAudio(question.audioUrl, question.audioMeta?.storageKey, storageKey);
       return updated;
     } catch (error) {
       await this.writeAudio('questions',question._id, { fields: { 'audioMeta.status': AudioGenerationStatus.FAILED, 'audioMeta.error': error instanceof Error ? error.message : String(error) } });
@@ -393,7 +391,6 @@ export class AudioProcessingService {
       const voices = [...new Set(sequence.map((item) => item.voiceId))];
       const meta = this.audioMeta(storageKey, sequence[0]!.language, voices, sequence[0]!.speed, scriptHash, result, sequence);
       const updated = await this.writeAudio('passages',passage._id, { fields: { audioUrl: stored.url, audioMeta: meta } });
-      await this.cleanupReplacedLocalAudio(passage.audioUrl, passage.audioMeta?.storageKey, storageKey);
       return updated;
     } catch (error) {
       await this.writeAudio('passages',passage._id, { fields: { 'audioMeta.status': AudioGenerationStatus.FAILED, 'audioMeta.error': error instanceof Error ? error.message : String(error) } });

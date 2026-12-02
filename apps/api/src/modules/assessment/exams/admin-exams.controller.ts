@@ -16,6 +16,12 @@ export class AdminExamsController {
     return this.examsService.createWithVisibility(createExamDto, String(request.user._id));
   }
 
+  @RequirePermissions('toeic.read', 'toeic.create')
+  @Post(':id/duplicate')
+  duplicate(@Param('id') id: string, @Body('name') name: string) {
+    return this.examsService.duplicate(id, name);
+  }
+
   @RequirePermissions('toeic.read')
   @Get()
   findAll(@Query() query: QueryExamDto) {

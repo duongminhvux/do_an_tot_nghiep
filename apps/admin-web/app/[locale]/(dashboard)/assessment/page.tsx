@@ -275,6 +275,9 @@ export default function AssessmentPage() {
           </p>
         </div>
 
+        <Link href={`/${locale}/assessment/question-bank`} className="text-sm font-semibold text-blue-700">
+          {locale === 'vi' ? 'Ngân hàng câu hỏi' : 'Question bank'}
+        </Link>
         <button
           onClick={() => setCreateOpen(true)}
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded shadow-xs transition-colors cursor-pointer shrink-0"

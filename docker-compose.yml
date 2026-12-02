@@ -1105,6 +1105,7 @@ services:
     networks:
     - toeic-network
   asr-job-api:
+    profiles: [asr]
     image: vocalearn-clean-asr-jobs:local
     pull_policy: never
     build:
@@ -1136,6 +1137,7 @@ services:
     ports:
     - 127.0.0.1:${ASR_JOBS_PUBLISHED_PORT:-8021}:8021
   asr-job-runner:
+    profiles: [asr]
     image: vocalearn-clean-asr-jobs:local
     pull_policy: never
     command:
@@ -1168,6 +1170,7 @@ services:
     networks:
     - toeic-network
   tts-service:
+    image: ${COMPOSE_PROJECT_NAME:-vocalearn-postgres}-tts-service:cpu
     build:
       context: .
       dockerfile: services/tts-service/Dockerfile      args:
@@ -1185,6 +1188,8 @@ services:
     ports:
     - 127.0.0.1:${TTS_PUBLISHED_PORT:-8001}:8001
   asr-service:
+    profiles: [asr]
+    image: ${COMPOSE_PROJECT_NAME:-vocalearn-postgres}-asr-service:cpu
     build:
       context: .
       dockerfile: services/asr-service/Dockerfile    restart: unless-stopped

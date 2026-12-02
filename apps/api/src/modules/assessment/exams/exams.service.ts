@@ -1,6 +1,6 @@
 import {learnerExamVisibility} from './exam-visibility.js';
 import { InjectPgConnection,type PgConnection } from '../../../postgres/connection.js';
-import { isUuid } from '../../../postgres/ids.js';
+import { isUuid, newId } from '../../../postgres/ids.js';
 import { SqlRecords,newSqlRow } from '../../../postgres/records.js';
 import { identifier,rows,sql } from '../../../postgres/sql.js';
 
@@ -100,7 +100,55 @@ constructor(
     return this.ordered(() => this.createOrdered(createExamDto));
   }
 
-  private async createOrdered(createExamDto: CreateExamDto): Promise<Exam> {
+  async duplicate(sourceId: string, name: string) {
+    if (!isUuid(sourceId) || typeof name !== 'string' || !name.trim() || name.length > 200) {
+      throw new BadRequestException('Choose a source exam and provide a name');
+    }
+    return this.ordered(async () => {
+      const source = await this.examModel.one(sql`id=${sourceId}::uuid AND is_deleted IS NOT TRUE`, sql`FOR SHARE`);
+      if (!source) throw new NotFoundException('Exam not found');
+      const input: CreateExamDto & { timingSettings?: Exam['timingSettings'] } = {
+        name, type: source.type, description: source.description,
+        totalQuestions: source.totalQuestions, durationMinutes: source.durationMinutes,
+        groupId: source.groupId ?? undefined, timingSettings: source.timingSettings,
+      };
+      try {
+        return await this.createOrdered(input, sourceId);
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') {
+          throw new ConflictException('The source exam has duplicate question positions or versions');
+        }
+        throw error;
+      }
+    });
+  }
+
+  private async copyExamContent(db: PgConnection, sourceId: string, targetId: string) {
+    const { rows: groups } = await db.query('SELECT id FROM public.passagegroups WHERE exam_id=$1', [sourceId]);
+    const mapping = groups.map(group => ({ source: group.id, target: newId() }));
+    const groupMap = JSON.stringify(mapping);
+    await db.query(`
+      INSERT INTO public.passagegroups(id,exam_id,section,part,title,"order",payload)
+      SELECT m.target,$2,g.section,g.part,g.title,g."order",g.payload - ARRAY['legacyMongoId','__v']
+      FROM public.passagegroups g JOIN jsonb_to_recordset($1::jsonb) m(source uuid,target uuid) ON m.source=g.id`,
+    [groupMap,targetId]);
+    await db.query(`
+      INSERT INTO public.exam_passages(passage_group_id,passage_version_id,"order")
+      SELECT m.target,p.passage_version_id,p."order"
+      FROM public.exam_passages p JOIN jsonb_to_recordset($1::jsonb) m(source uuid,target uuid) ON m.source=p.passage_group_id`,
+    [groupMap]);
+    const copied = await db.query(`
+      INSERT INTO public.exam_questions(exam_id,question_version_id,passage_group_id,"order",is_active)
+      SELECT $2,q.question_version_id,m.target,q."order",q.is_active
+      FROM public.exam_questions q LEFT JOIN jsonb_to_recordset($1::jsonb) m(source uuid,target uuid) ON m.source=q.passage_group_id
+      WHERE q.exam_id=$3 AND (q.passage_group_id IS NULL OR m.target IS NOT NULL)`, [groupMap,targetId,sourceId]);
+    const expected = await db.query('SELECT count(*)::int AS count FROM public.exam_questions WHERE exam_id=$1',[sourceId]);
+    if (copied.rowCount !== expected.rows[0].count) {
+      throw new ConflictException('The source exam has an incomplete passage group');
+    }
+  }
+
+  private async createOrdered(createExamDto: CreateExamDto, sourceId?: string): Promise<Exam> {
     const lang = this.getLang();
     const trimmedName = createExamDto.name.trim();
 
@@ -158,7 +206,9 @@ constructor(
 
     if (!this.domainOutbox) throw new Error('Transactional outbox not configured');
     const saved = await this.domainOutbox.withTransaction(async (session) => {
-      const created=await new SqlRecords(createConnection(session.client as any),'exams').insert(createdExam);
+      const db = createConnection(session.client as any);
+      const created=await new SqlRecords(db,'exams').insert(createdExam);
+      if (sourceId) await this.copyExamContent(db, sourceId, String(created._id));
       await this.domainOutbox!.enqueue('assessment.exam.created.v1', String(created._id), {
         examId: String(created._id), type: created.type,
       }, session);

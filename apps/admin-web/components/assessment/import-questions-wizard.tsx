@@ -261,6 +261,17 @@ export function ImportQuestionsWizard({
     setError("");
     uploads.startSaving();
     try {
+      const conflicts = await examService.checkBankImport(part.id, draft.questions.map(q => ({
+        content: q.content,
+        correctAnswer: q.correctAnswer,
+        audioUrl: q.audioUrl?.trim(),
+        imageUrl: q.imageUrl?.trim(),
+        grouped: Boolean(q.passageGroupTempId || q.passageTempId),
+      })));
+      if (conflicts.length && !window.confirm(tr(
+        `Có ${conflicts.length} câu cần đối chiếu đáp án hoặc ngữ liệu với ngân hàng. Câu theo thứ tự bản nháp: ${conflicts.map(item => item.number).join(", ")}. Tiếp tục lưu?`,
+        `Review answers or media for ${conflicts.length} matching prompts. Draft positions: ${conflicts.map(item => item.number).join(", ")}. Continue saving?`,
+      ))) return;
       const response = await examService.importQuestions(exam._id, {
         part: part.id,
         section: part.section,

@@ -3,7 +3,7 @@ import { isUuid,newId } from '../../../postgres/ids.js';
 import { SqlRecords,newSqlRow } from '../../../postgres/records.js';
 import { rows,sql } from '../../../postgres/sql.js';
 
-import { BadRequestException,Injectable,Logger,NotFoundException,Optional } from '@nestjs/common';
+import { BadRequestException,ConflictException,Injectable,Logger,NotFoundException,Optional } from '@nestjs/common';
 
 
 import { parseImportText,validateImportDraft } from '@repo/shared-types/assessment-import';
@@ -14,6 +14,7 @@ import { MediaStorageService } from '../../../common/media/media-storage.service
 import { ManagedMediaService } from '../../upload/managed-media.service.js';
 import { CreateQuestionDto } from './dto/create-question.dto.js';
 import { UpdateQuestionDto } from './dto/update-question.dto.js';
+import type { AttachBankItemsDto, CreateBankQuestionDto, UpdateBankQuestionDto } from './dto/bank-question.dto.js';
 import { PdfAiLearningService } from './pdf-ai-learning.service.js';
 import { PassageGroup } from './rows/passage-group.row.js';
 import { Question } from './rows/question.row.js';
@@ -50,6 +51,271 @@ private readonly mediaStorage: MediaStorageService,
 @Optional() private readonly learning?: PdfAiLearningService
   ) {}
 
+  async listBank(kind: 'question' | 'group', search = '', part?: number, section?: string, page = 1) {
+    const limit = 30;
+    const offset = (Math.min(100000, Math.max(1, Math.trunc(page) || 1)) - 1) * limit;
+    const table = kind === 'group' ? 'question_bank_groups' : 'question_bank';
+    const uses = kind === 'group' ? 'passagegroups' : 'exam_questions';
+    const idColumn = kind === 'group' ? 'bank_group_id' : 'question_version_id';
+    const result = await this.nativeDb.query(`
+      SELECT b.id,b.body,b.content_hash AS "contentHash",b.previous_version_id AS "previousVersionId",
+        b.archived_at AS "archivedAt", count(*) OVER()::int AS total,
+        (SELECT count(DISTINCT l.exam_id)::int FROM public.${uses} l
+         JOIN public.exams e ON e.id=l.exam_id AND e.is_deleted IS NOT TRUE
+         WHERE l.${idColumn}=b.id) AS "examCount"
+      FROM public.${table} b
+      WHERE b.archived_at IS NULL
+        AND ($1='' OR COALESCE(b.body->>'content',b.body->>'title','') ILIKE '%'||$1||'%')
+        AND ($2::text IS NULL OR b.body->>'part'=$2)
+        AND ($3::text IS NULL OR b.body->>'section'=$3)
+        AND ($4='group' OR (NOT b.body ? 'passage_context' AND b.body->>'part' IN ('1','2','5')))
+        AND ($4<>'group' OR (jsonb_array_length(b.body->'passages')>0 AND jsonb_array_length(b.body->'questions')>0))
+      ORDER BY b.created_at DESC,b.id LIMIT $5 OFFSET $6`,
+    [search.trim(), Number.isInteger(part) ? String(part) : null, section || null, kind, limit, offset]);
+    return { items: result.rows, total: result.rows[0]?.total ?? 0, limit };
+  }
+
+  async bankDetail(id: string) {
+    if (!isUuid(id)) throw new NotFoundException('Bank question not found');
+    const result = await this.nativeDb.query(`
+      SELECT id,body,content_hash AS "contentHash",previous_version_id AS "previousVersionId",
+        archived_at AS "archivedAt", COALESCE((
+          SELECT jsonb_agg(to_jsonb(exam) ORDER BY exam.title) FROM (
+            SELECT DISTINCT e.id,e.name AS title FROM public.exam_questions q
+            JOIN public.exams e ON e.id=q.exam_id WHERE q.question_version_id=b.id
+          ) exam),'[]'::jsonb) AS exams
+      FROM public.question_bank b WHERE id=$1`, [id]);
+    if (!result.rows[0]) throw new NotFoundException('Bank question not found');
+    return result.rows[0];
+  }
+
+  async bankGroupDetail(id: string) {
+    if (!isUuid(id)) throw new NotFoundException('Bank group not found');
+    const result = await this.nativeDb.query(`
+      SELECT g.id,g.body,g.previous_version_id AS "previousVersionId",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'id',bank.id,'content',bank.body->>'content','audioUrl',bank.body->>'audio_url')
+          ORDER BY member.ord) FROM jsonb_array_elements_text(g.body->'passages') WITH ORDINALITY member(hash,ord)
+          JOIN public.passage_bank bank ON bank.content_hash=member.hash),'[]'::jsonb) AS "groupPassages",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'id',bank.id,'content',bank.body->>'content') ORDER BY member.ord)
+          FROM jsonb_array_elements_text(g.body->'questions') WITH ORDINALITY member(hash,ord)
+          JOIN public.question_bank bank ON bank.content_hash=member.hash),'[]'::jsonb) AS "groupQuestions",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'title',e.name,'groupId',l.id) ORDER BY e.name)
+          FROM public.passagegroups l JOIN public.exams e ON e.id=l.exam_id
+          WHERE l.bank_group_id=g.id AND e.is_deleted IS NOT TRUE),'[]'::jsonb) AS exams
+      FROM public.question_bank_groups g WHERE g.id=$1`, [id]);
+    if (!result.rowCount) throw new NotFoundException('Bank group not found');
+    return result.rows[0];
+  }
+
+  async createBankGroup(part: number, text: string, locale = 'vi', previousId?: string) {
+    if (![3,4,6,7].includes(part) || typeof text !== 'string' || !text.trim() || text.length > 50000) {
+      throw new BadRequestException('Choose Part 3, 4, 6 or 7 and provide an import draft');
+    }
+    const section = part < 5 ? 'LISTENING' : 'READING';
+    const draft = parseImportText(text, part, section);
+    const errors = validateImportDraft(draft, part, locale).filter(issue => issue.severity === 'error');
+    if (errors.length) throw new BadRequestException(errors.map(issue => issue.message));
+    if (draft.groups.length !== 1) throw new BadRequestException('Provide exactly one passage group');
+    const group = draft.groups[0];
+    return withPgTransaction(this.nativeDb, async () => {
+      if (previousId) await this.bankGroupDetail(previousId);
+      const hashes = { passages: [] as string[], questions: [] as string[] };
+      for (const passage of group.passages) {
+        hashes.passages.push(await this.saveBankHash('passage_bank', {
+          type: passage.type, content: passage.content || '', audio_url: passage.audioUrl ?? null,
+          image_url: passage.imageUrl ?? null, audio_meta: null, payload: {},
+        }));
+      }
+      const context = await this.nativeDb.query('SELECT public.bank_fingerprint($1::jsonb) AS hash',
+        [JSON.stringify(hashes.passages)]);
+      for (const question of draft.questions) {
+        hashes.questions.push(await this.saveBankHash('question_bank', {
+          section, part, content: question.content, options: question.options, correct_answer: question.correctAnswer,
+          explanation: question.explanation ?? null, audio_url: question.audioUrl ?? null,
+          image_url: question.imageUrl ?? null, audio_meta: null, payload: {}, passage_context: context.rows[0].hash,
+        }));
+      }
+      if (new Set(hashes.questions).size !== hashes.questions.length) {
+        throw new ConflictException('The group contains a duplicate question');
+      }
+      const saved = await this.nativeDb.query(`
+        SELECT public.bank_put('public.question_bank_groups'::regclass,$1::jsonb,$2::uuid) AS id`,
+      [JSON.stringify({ section,part,title: group.title || `Part ${part}`,payload: {},...hashes }),previousId ?? null]);
+      return this.bankGroupDetail(saved.rows[0].id);
+    });
+  }
+
+  private async saveBankHash(table: 'question_bank' | 'passage_bank', body: Record<string, unknown>) {
+    const result = await this.nativeDb.query(`
+      SELECT public.bank_put('public.${table}'::regclass,$1::jsonb),
+        public.bank_fingerprint($1::jsonb) AS hash`, [JSON.stringify(body)]);
+    return String(result.rows[0].hash);
+  }
+
+  async renameBankGroup(id: string, title: string) {
+    if (!isUuid(id) || typeof title !== 'string' || !title.trim() || title.length > 200) {
+      throw new BadRequestException('A group title is required');
+    }
+    const saved = await this.nativeDb.query(`
+      SELECT public.bank_put('public.question_bank_groups'::regclass,
+        body || jsonb_build_object('title',$2::text),id) AS id
+      FROM public.question_bank_groups WHERE id=$1 AND archived_at IS NULL`, [id,title.trim()]);
+    if (!saved.rowCount) throw new NotFoundException('Bank group not found');
+    return this.bankGroupDetail(saved.rows[0].id);
+  }
+
+  async saveBankQuestion(input: CreateBankQuestionDto | UpdateBankQuestionDto, previousId?: string) {
+    return withPgTransaction(this.nativeDb, async () => {
+      const previous = previousId ? await this.bankDetail(previousId) : null;
+      if (previous?.body?.passage_context) throw new BadRequestException('Edit this question through its passage group');
+      const body = { ...previous?.body, payload: previous?.body?.payload ?? {},
+        ...Object.fromEntries(Object.entries(input).map(([key,value]) =>
+          [key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase()), value])),
+      };
+      for (const name of ['content','explanation','image_url','audio_url','audio_meta']) body[name] ??= null;
+      this.validateQuestion({ ...body, examId: newId(), correctAnswer: body.correct_answer, imageUrl: body.image_url });
+      if (![1, 2, 5].includes(body.part)) throw new BadRequestException('This part requires a passage group');
+      const saved = await this.nativeDb.query(`
+        SELECT public.bank_put('public.question_bank'::regclass,$1::jsonb,$2::uuid) AS id`,
+      [JSON.stringify(body), previousId ?? null]);
+      const item = await this.bankDetail(saved.rows[0].id);
+      const conflicts = await this.nativeDb.query(`
+        SELECT id, body->>'correct_answer' AS "correctAnswer"
+        FROM public.question_bank b
+        WHERE b.id<>$1 AND b.archived_at IS NULL AND NOT b.body ? 'passage_context'
+          AND b.body->>'part'=$2 AND public.bank_canonical(b.body->'content','content')=public.bank_canonical($3::jsonb,'content')
+          AND b.body->>'correct_answer'<> $4 LIMIT 20`,
+      [item.id,String(body.part),JSON.stringify(body.content),body.correct_answer]);
+      return { ...item, conflicts: conflicts.rows };
+    });
+  }
+
+  async checkBankImport(part: number, value: unknown) {
+    if (!Number.isInteger(part) || part < 1 || part > 7 || !Array.isArray(value) || value.length > 200) {
+      throw new BadRequestException('Invalid question bank check');
+    }
+    const items = value.map((item: Record<string, unknown>) => {
+      if (!item || typeof item.content !== 'string' || item.content.length > 20000 ||
+          typeof item.correctAnswer !== 'string' || !['A','B','C','D'].includes(item.correctAnswer)) {
+        throw new BadRequestException('Invalid question in bank check');
+      }
+      return { content: item.content, answer: item.correctAnswer,
+        audio: typeof item.audioUrl === 'string' ? item.audioUrl : '',
+        image: typeof item.imageUrl === 'string' ? item.imageUrl : '',
+        grouped: item.grouped === true };
+    });
+    const result = await this.nativeDb.query(`
+      SELECT x.ord::int AS number,
+        bool_or(b.body->>'correct_answer'<>x.item->>'answer') AS "answerConflict",
+        bool_or(COALESCE(b.body->>'audio_url','')<>x.item->>'audio'
+          OR COALESCE(b.body->>'image_url','')<>x.item->>'image'
+          OR (x.item->>'grouped')::boolean OR b.body ? 'passage_context') AS "checkContext"
+      FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY x(item,ord)
+      JOIN public.question_bank b ON b.body->>'part'=$2 AND b.archived_at IS NULL
+        AND public.bank_canonical(b.body->'content','content')=public.bank_canonical(x.item->'content','content')
+      WHERE btrim(x.item->>'content')<>''
+      GROUP BY x.ord ORDER BY x.ord`, [JSON.stringify(items),String(part)]);
+    return result.rows.filter(row => row.answerConflict || row.checkContext);
+  }
+
+  async archiveBankQuestion(id: string) {
+    if (!isUuid(id)) throw new NotFoundException('Bank question not found');
+    return withPgTransaction(this.nativeDb, async () => {
+      await this.nativeDb.query('SELECT id FROM public.question_bank WHERE id=$1 FOR UPDATE', [id]);
+      const result = await this.nativeDb.query(`
+        UPDATE public.question_bank b SET archived_at=now()
+        WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM public.exam_questions q WHERE q.question_version_id=b.id)
+          AND NOT EXISTS(SELECT 1 FROM public.question_bank_groups g WHERE (g.body->'questions') ? b.content_hash)
+        RETURNING id`, [id]);
+      if (!result.rowCount) throw new ConflictException('Question is referenced or does not exist');
+      return { archived: true };
+    });
+  }
+
+  async attachFromBank(examId: string, input: AttachBankItemsDto) {
+    if (!isUuid(examId) || !(input.questionIds?.length || input.groupIds?.length)) {
+      throw new BadRequestException('Choose at least one bank item');
+    }
+    try {
+      return await withPgTransaction(this.nativeDb, async () => {
+        await rows(this.nativeDb,sql`SELECT pg_advisory_xact_lock(hashtextextended(${"assessment-questions:"+examId},0))`);
+        if (!await this.examModel.one(sql`id=${examId}::uuid AND is_deleted IS NOT TRUE`)) {
+          throw new NotFoundException('Exam not found');
+        }
+        const counts = await this.nativeDb.query(`
+          SELECT COALESCE((SELECT max("order") FROM public.exam_questions WHERE exam_id=$1),0) AS question,
+            COALESCE((SELECT max("order") FROM public.passagegroups WHERE exam_id=$1),0) AS passage`, [examId]);
+        let questionOrder = Number(counts.rows[0].question);
+        let groupOrder = Number(counts.rows[0].passage);
+        for (const id of input.questionIds ?? []) {
+          const {rowCount} = await this.nativeDb.query(`
+            INSERT INTO public.exam_questions(exam_id,question_version_id,"order",is_active)
+            SELECT $1,id,$3,true FROM public.question_bank
+            WHERE id=$2 AND archived_at IS NULL AND NOT body ? 'passage_context' AND body->>'part' IN ('1','2','5')
+            FOR SHARE`, [examId,id,++questionOrder]);
+          if (!rowCount) throw new NotFoundException('Standalone bank question not found');
+        }
+        for (const id of input.groupIds ?? []) {
+          const result = await this.nativeDb.query(`
+            SELECT body FROM public.question_bank_groups WHERE id=$1 AND archived_at IS NULL`, [id]);
+          const body = result.rows[0]?.body;
+          if (!body?.questions?.length || !body?.passages?.length) throw new BadRequestException('Incomplete bank group');
+          if ((await this.nativeDb.query('SELECT 1 FROM public.passagegroups WHERE exam_id=$1 AND bank_group_id=$2',[examId,id])).rowCount) {
+            throw new ConflictException('This group is already in the exam');
+          }
+          const group = await this.nativeDb.query(`
+            INSERT INTO public.passagegroups(exam_id,section,part,title,payload,"order")
+            VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [examId, body.section, body.part, body.title, body.payload, ++groupOrder]);
+          const groupId = group.rows[0].id;
+          const passages = await this.nativeDb.query(`
+            INSERT INTO public.exam_passages(passage_group_id,passage_version_id,"order")
+            SELECT $1,b.id,m.ord FROM unnest($2::text[]) WITH ORDINALITY m(hash,ord)
+            JOIN public.passage_bank b ON b.content_hash=m.hash ORDER BY m.ord`, [groupId,body.passages]);
+          const questions = await this.nativeDb.query(`
+            INSERT INTO public.exam_questions(exam_id,passage_group_id,question_version_id,"order",is_active)
+            SELECT $1,$2,b.id,$3::double precision+m.ord,true FROM unnest($4::text[]) WITH ORDINALITY m(hash,ord)
+            JOIN public.question_bank b ON b.content_hash=m.hash AND b.archived_at IS NULL ORDER BY m.ord`,
+          [examId,groupId,questionOrder,body.questions]);
+          if (passages.rowCount !== body.passages.length || questions.rowCount !== body.questions.length) {
+            throw new ConflictException('The group has unavailable members');
+          }
+          questionOrder += body.questions.length;
+        }
+        return { attached: (input.questionIds?.length ?? 0) + (input.groupIds?.length ?? 0) };
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') throw new ConflictException('Question or position already exists in this exam');
+      throw error;
+    }
+  }
+
+  async swapQuestionOrder(examId: string, first: string, second: string) {
+    if (![examId, first, second].every(value => typeof value === 'string' && isUuid(value)) || first === second) {
+      throw new BadRequestException('Choose two different questions from the exam');
+    }
+    return withPgTransaction(this.nativeDb, async () => {
+      await rows(this.nativeDb,sql`SELECT pg_advisory_xact_lock(hashtextextended(${"assessment-questions:"+examId},0))`);
+      const { rows: placements } = await this.nativeDb.query(`
+        SELECT q.id,q."order",b.body->>'part' AS part,q.legacy_duplicate_slot
+        FROM public.exam_questions q JOIN public.question_bank b ON b.id=q.question_version_id
+        WHERE q.exam_id=$1 AND q.id=ANY($2::uuid[]) ORDER BY q.id FOR UPDATE OF q`, [examId,[first,second]]);
+      if (placements.length !== 2 || placements.some(q => q.order === null || q.legacy_duplicate_slot) ||
+          placements[0].part !== placements[1].part) {
+        throw new BadRequestException('Only numbered questions in the same Part can swap positions');
+      }
+      await this.nativeDb.query("SELECT set_config('vocalearn.refreshing_bank_group','1',true)");
+      await this.nativeDb.query('UPDATE public.exam_questions SET "order"=NULL WHERE id=ANY($1::uuid[])', [[first,second]]);
+      await this.nativeDb.query("SELECT set_config('vocalearn.refreshing_bank_group','',true)");
+      await this.nativeDb.query(`
+        UPDATE public.exam_questions SET "order"=CASE WHEN id=$1 THEN $3::double precision ELSE $4::double precision END
+        WHERE id IN ($1,$2)`, [placements[0].id,placements[1].id,placements[1].order,placements[0].order]);
+      return { reordered: true };
+    });
+  }
+
   private validateQuestion(question:any){
     if(!isUuid(String(question.examId))||!['LISTENING','READING'].includes(question.section)||!Number.isInteger(Number(question.part))||question.part<1||question.part>7)throw new BadRequestException('Invalid question exam, section or part');
     if(!String(question.content??'').trim()&&!([6,7].includes(Number(question.part))&&/^https?:\/\//i.test(question.imageUrl??'')))throw new BadRequestException('Question content is required');
@@ -61,6 +327,11 @@ private readonly mediaStorage: MediaStorageService,
   private async deleteLocalAudio(url?: string, storageKey?: string) {
     const key = storageKey || this.mediaStorage.storageKeyFromPublicUrl(url);
     if (!key) return;
+    const retained = await this.nativeDb.query(`
+      SELECT 1 FROM public.question_bank WHERE body->>'audio_url'=$1 OR body->'audio_meta'->>'storageKey'=$2
+      UNION ALL SELECT 1 FROM public.passage_bank WHERE body->>'audio_url'=$1 OR body->'audio_meta'->>'storageKey'=$2
+      LIMIT 1`, [url ?? null,key]);
+    if (retained.rowCount) return;
     await this.mediaStorage.delete(key).catch((error) => {
       this.logger.warn(`Could not clean up local audio ${key}`, error);
     });
@@ -69,11 +340,10 @@ private readonly mediaStorage: MediaStorageService,
   private async deleteUnusedImage(url?: string) {
     if (!url || !this.mediaUploadService.isManagedUrl(url)) return;
     try {
-      const [question, passage] = await Promise.all([
-        this.questionModel.one(sql`("image_url" = ${url})`),
-        this.passageModel.one(sql`("image_url" = ${url})`),
-      ]);
-      if (!question && !passage) await this.mediaUploadService.deleteFile(url);
+      const retained = await this.nativeDb.query(`
+        SELECT 1 FROM public.question_bank WHERE body->>'image_url'=$1
+        UNION ALL SELECT 1 FROM public.passage_bank WHERE body->>'image_url'=$1 LIMIT 1`, [url]);
+      if (!retained.rowCount) await this.mediaUploadService.deleteFile(url);
     } catch (error) {
       this.logger.warn('Could not clean up replaced passage image', error);
     }
@@ -234,7 +504,7 @@ private readonly mediaStorage: MediaStorageService,
         if (content !== undefined) existingChild.content = content;
         if (audioUrl !== undefined) existingChild.audioUrl = audioUrl;
         if (imageUrl !== undefined) existingChild.imageUrl = imageUrl;
-        await this.passageModel.upsert(existingChild);
+        await this.passageModel.patch(sql`id=${existingChild._id}::uuid`, existingChild);
       } else {
         await this.passageModel.insert({
           passageGroupId: groupId,

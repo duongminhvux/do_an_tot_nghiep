@@ -8,6 +8,9 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { examService } from '@/services/assessment.service';
+import { useDuplicateExam, useSwapQuestionOrder } from '@/features/assessment/use-question-bank';
+import { hasPermissions } from '@/lib/admin-permissions';
+import { useAppSelector } from '@/redux/hooks';
 import { audioService, AudioJobStatus } from '@/services/audio.service';
 import { ExamItem, QuestionItem, PassageItem } from '@/types';
 import { EditExamDialog } from '@/components/assessment/edit-exam-dialog';
@@ -56,6 +59,11 @@ export default function ExamDetailPage() {
   const examId = params?.id as string;
   const { t } = useTranslation('assessment');
   const queryClient = useQueryClient();
+  const duplicateExam = useDuplicateExam(examId);
+  const swapOrder = useSwapQuestionOrder(examId);
+  const [swapFirst, setSwapFirst] = useState('');
+  const [swapSecond, setSwapSecond] = useState('');
+  const viewer = useAppSelector(state => state.auth.user);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'questions' | 'checks' | 'attempts' | 'leaderboard' | 'comments'>(
     () => (searchParams?.get('tab') === 'checks' ? 'checks' : 'questions'),
@@ -522,6 +530,54 @@ export default function ExamDetailPage() {
 
       {/* ── MAIN TAB CONTENT (Không gian làm việc chính tập trung, gọn gàng) ── */}
       <main className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
+        {activeTab === 'questions' && <Link
+          className="mb-3 inline-flex rounded border bg-white px-3 py-2 text-sm font-semibold text-blue-700"
+          href={`/${locale}/assessment/question-bank?exam=${encodeURIComponent(examId)}`}>
+          {locale === 'vi' ? 'Thêm từ ngân hàng câu hỏi' : 'Add from question bank'}
+        </Link>}
+        {activeTab === 'questions' && hasPermissions(viewer, 'toeic.read', 'toeic.create') && (
+          <button type="button" disabled={duplicateExam.isPending}
+            className="mb-3 ml-2 rounded border bg-white px-3 py-2 text-sm font-semibold"
+            onClick={() => {
+              const name = window.prompt(locale === 'vi' ? 'Tên đề sao chép' : 'Name of the exam copy');
+              if (name?.trim()) duplicateExam.mutate(name.trim(), {
+                onSuccess: item => router.push(`/${locale}/assessment/${item._id}`),
+              });
+            }}>{locale === 'vi' ? 'Sao chép đề' : 'Duplicate exam'}</button>
+        )}
+        {duplicateExam.isError && <p role="alert" className="mb-3 text-sm text-red-700">
+          {locale === 'vi' ? 'Không thể sao chép đề.' : 'Could not duplicate the exam.'}
+        </p>}
+        {activeTab === 'questions' && hasPermissions(viewer, 'toeic.update') && questionsList.length > 1 && (
+          <details className="mb-3 rounded border bg-white p-2 text-sm">
+            <summary className="cursor-pointer">{locale === 'vi' ? 'Đổi vị trí câu hỏi' : 'Swap question positions'}</summary>
+            <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={event => {
+              event.preventDefault();
+              swapOrder.mutate({ first: swapFirst, second: swapSecond }, { onSuccess: () => {
+                setSwapFirst('');
+                setSwapSecond('');
+              } });
+            }}>
+              {[{ value: swapFirst, set: (id: string) => { setSwapFirst(id); setSwapSecond(''); } },
+                { value: swapSecond, set: setSwapSecond }].map((field, index) => {
+                const firstPart = questionsList.find(item => item._id === swapFirst)?.part;
+                return (
+                <select key={index} className="rounded border p-1" value={field.value}
+                  aria-label={`${locale === 'vi' ? 'Câu hỏi' : 'Question'} ${index + 1}`}
+                  onChange={event => field.set(event.target.value)}>
+                  <option value="">{locale === 'vi' ? 'Chọn câu' : 'Select question'}</option>
+                  {questionsList.filter(item => Number.isFinite(item.order) &&
+                    (index === 0 || item._id !== swapFirst && item.part === firstPart))
+                    .map(item => <option key={item._id} value={item._id}>Part {item.part} · #{item.order}</option>)}
+                </select>
+              ); })}
+              <button className="rounded border px-3 py-1 disabled:opacity-40" disabled={!swapFirst || !swapSecond || swapOrder.isPending}>
+                {locale === 'vi' ? 'Đổi vị trí' : 'Swap'}
+              </button>
+              {swapOrder.isError && <p role="alert" className="text-red-700">{locale === 'vi' ? 'Không thể đổi vị trí hai câu này.' : 'These questions could not be swapped.'}</p>}
+            </form>
+          </details>
+        )}
         {activeTab === 'questions' && (
           <ExamQuestionsTab
             questionsList={questionsList}

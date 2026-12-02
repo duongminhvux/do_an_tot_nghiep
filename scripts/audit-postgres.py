@@ -78,10 +78,12 @@ for s in [full,infra]:
  checks['http_end_to_end']=None
  details['known_blockers']=[
   'Full application deployment, HTTP/WebSocket traffic and Redis/RabbitMQ delivery are not certified by this static audit.',
-  'Executed TypeScript, PostgreSQL 17 and concurrency test results are recorded in POSTGRES_NATIVE_REFACTOR_STATUS_VI.md.',
+  'Historical TypeScript, PostgreSQL 17 and concurrency test results are in Git snapshot a94f2d2:POSTGRES_NATIVE_REFACTOR_STATUS_VI.md.',
  ]
  result={'status':'STATIC_CHECK_ONLY_NOT_PRODUCTION_READY','checks':checks,'details':details}
- (ROOT/'POSTGRES_OVERHAUL_AUDIT.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+ report_dir=ROOT/'.tmp'/'audits'
+ report_dir.mkdir(parents=True,exist_ok=True)
+ (report_dir/'POSTGRES_OVERHAUL_AUDIT.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
  print(json.dumps({'checks_passed':sum(x is True for x in checks.values()),'checks_failed':[k for k,v in checks.items() if v is False],
  'checks_unverified':[k for k,v in checks.items() if v is None], 'business_tables':total_tables,'full_services':len(full['services'])},ensure_ascii=False,indent=2))
  sys.exit(1 if any(x is False for x in checks.values()) else 0)

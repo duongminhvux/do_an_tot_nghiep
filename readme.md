@@ -15,7 +15,7 @@ của `.env`. Không ghi đè cấu hình hoặc mật khẩu cũ. Những lần
 khắc phục lỗi hoặc chuyển dữ liệu sang máy khác.
 
 Eight isolated NestJS service roles, Next.js user/admin, PostgreSQL 17, Redis, RabbitMQ,
-SeaweedFS, ASR and TTS. Root `.env` only. See `README_POSTGRES_V8.md` for workflows,
+SeaweedFS, ASR and TTS. Root `.env` only. See [PostgreSQL workflows](docs/README_POSTGRES_V8.md) for workflows,
 known limitations and a migration-readiness checklist.
 
 Domain / Cloudflare Tunnel configuration: [infra/DEPLOYMENT.md](infra/DEPLOYMENT.md).

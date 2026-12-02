@@ -1118,9 +1118,9 @@ Về quản trị, có thể bổ sung đối soát tệp không còn được t
 
 [12] VocaLearn, Mã nguồn sản phẩm, docker-compose.yml và các entrypoint dịch vụ trong apps/api/src/entrypoints. Tài liệu nội bộ của đồ án, đối chiếu ngày 07/11/2026.
 
-[13] VocaLearn, POSTGRES_NATIVE_REFACTOR_STATUS_VI.md, POSTGRES_NATIVE_AUDIT.json và POSTGRES_RELATIONAL_AUDIT.json. Tài liệu kiểm chứng nội bộ, trạng thái refactor ngày 29/10/2026.
+[13] VocaLearn, POSTGRES_NATIVE_REFACTOR_STATUS_VI.md, POSTGRES_NATIVE_AUDIT.json và POSTGRES_RELATIONAL_AUDIT.json. Tài liệu kiểm chứng nội bộ, trạng thái refactor ngày 29/10/2026. Bản lưu trong commit Git `a94f2d2` có thể đọc bằng `git show a94f2d2:<tên-file>`.
 
-[14] VocaLearn, UI_QA_REPORT_VI.md và UI_QA_AUDIT.json. Báo cáo kiểm thử giao diện và WebSocket ngày 29/10/2026.
+[14] VocaLearn, UI_QA_REPORT_VI.md và UI_QA_AUDIT.json. Báo cáo kiểm thử giao diện và WebSocket ngày 29/10/2026. Bản lưu trong commit Git `a94f2d2` có thể đọc bằng `git show a94f2d2:<tên-file>`.
 
 [15] VocaLearn, services/media-bridge/README.md, tests/media-library.postgres.cjs và tests/media-library.browser.cjs. Tài liệu và công cụ kiểm thử quản lý media, đối chiếu ngày 07/11/2026.
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { DATABASES, migrationsFor, migrationSetChecksum, schemaFingerprint } from '../apps/api/src/postgres/migrations.ts';
@@ -179,7 +179,9 @@ try {
     } finally { db.release(); }
   }
   if (process.argv.includes('--write-contracts')) writeFileSync(contractsPath, JSON.stringify(contracts, null, 2) + '\n');
-  writeFileSync(resolve(root, 'POSTGRES_RELATIONAL_AUDIT.json'), JSON.stringify(report, null, 2) + '\n');
+  const reportDir = resolve(root, '.tmp/audits');
+  mkdirSync(reportDir, { recursive: true });
+  writeFileSync(resolve(reportDir, 'POSTGRES_RELATIONAL_AUDIT.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(`PASS ${report.checks.length} checks; all 8 owner schema references verified`);
 } finally {
   await Promise.allSettled(pools.map(pool => pool.end()));

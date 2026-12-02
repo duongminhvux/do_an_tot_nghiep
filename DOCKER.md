@@ -12,11 +12,11 @@ cho bản đầy đủ CPU. Lần đầu cần Internet để tải image, thư 
 Từ thư mục chứa `docker-compose.yml`:
 
 ```sh
-node scripts/docker-up.mjs --init --bootstrap-admin
+node scripts/docker-up.mjs --init --mode cpu --bootstrap-admin
 ```
 
-Windows có thể dùng `powershell -ExecutionPolicy Bypass -File .\start.ps1 --bootstrap-admin`;
-Linux/macOS dùng `sh ./start.sh --bootstrap-admin`.
+Windows có thể dùng `powershell -ExecutionPolicy Bypass -File .\start.ps1 --mode cpu --bootstrap-admin`;
+Linux/macOS dùng `sh ./start.sh --mode cpu --bootstrap-admin`.
 Script tự tạo `.env` bằng secret ngẫu nhiên **khi file chưa tồn tại**. Không ghi đè
 `.env`, mật khẩu hay volume cũ. Nếu đã tự sao chép `.env.example`, phải thay các
 giá trị `CHANGE_...` trước khi dùng; `--init` không sửa file đó.
@@ -36,8 +36,8 @@ Muốn giữ dữ liệu phải chuyển cả các database và kho media bằng
 Những lần sau chỉ cần:
 
 ```sh
-node scripts/docker-up.mjs
-node scripts/docker-up.mjs --check
+node scripts/docker-up.mjs --mode cpu
+node scripts/docker-up.mjs --mode cpu --check
 ```
 
 Phải chạy trong thư mục repo chứa `scripts/docker-up.mjs`. Nếu đứng ở thư mục
@@ -84,33 +84,31 @@ kiểm chứng; Apple Silicon/ARM64 chưa được kiểm chứng toàn bộ mod
 thử `DOCKER_DEFAULT_PLATFORM=linux/amd64` với Docker Desktop có giả lập, chấp nhận
 chạy chậm hơn. Không có đảm bảo CUDA trên macOS.
 
-## AI nhập PDF/phụ đề tự động (tùy chọn)
-
-```sh
-node scripts/docker-up.mjs --ai
-docker compose --profile ai exec ollama ollama pull qwen2.5:7b
-```
-
-Mặc định các service dùng `http://ollama:11434` trong mạng Docker, không dùng
-đường dẫn Windows hay Ollama cài riêng trên máy. Phụ đề tự động thiếu dấu câu cần
-model này để chia câu; SRT/VTT có dấu câu không cần Ollama. Đổi model bằng
-`CAPTION_SENTENCE_MODEL`/`OLLAMA_MODEL` và tải đúng model đã chọn. Nếu dùng tên
-project/env riêng, thêm cùng các tham số đó vào lệnh Compose.
-
-Chạy từ thư mục gốc, dùng cấu hình chung trong `.env`.
-
-## CPU mặc định
+## Hai chế độ chạy
 
 ```powershell
-docker compose up -d --build
+# Web, Admin, API, PostgreSQL, Redis, RabbitMQ và TTS trên CPU.
+node scripts/docker-up.mjs --mode cpu
+
+# Các dịch vụ trên cùng ASR, Ollama và PDF AI. Chọn CPU/CUDA từ .env.
+node scripts/docker-up.mjs --mode full
+
+# Lần đầu cần dùng PDF AI hoặc phụ đề cần model chia câu:
+node scripts/docker-up.mjs --mode full --pull-models
 ```
 
-Lệnh trên luôn build/chạy ASR và TTS với CPU, kể cả khi `.env` đặt device là `cuda`.
-Chế độ chỉ chạy hạ tầng trên Docker: `pnpm dev:infra`.
+Hai chế độ dùng chung project, cấu hình và volume. Khi chuyển về CPU, launcher
+dừng ASR, các tiến trình ASR nền và Ollama/PDF AI của chính project đó. Phụ đề
+có dấu câu vẫn dùng được với trình nhập SRT/VTT, còn ASR và các tác vụ cần model
+Qwen cần chế độ full. Build TTS/ASR CPU và CUDA có tag riêng. Dùng `--no-build`
+khi image của chế độ đã chọn đã có sẵn.
 
-## CUDA theo từng service trong .env
+Nếu chạy trực tiếp `docker compose up -d --build`, Compose dùng cấu hình CPU gọn.
+Chế độ hạ tầng cho backend chạy trên máy vẫn dùng `pnpm dev:infra`.
 
-Ví dụ bật GPU cho cả hai service:
+### CUDA trong chế độ full
+
+Ví dụ bật GPU cho TTS và ASR:
 
 ```dotenv
 ASR_DEVICE=cuda
@@ -121,13 +119,12 @@ TORCH_CUDA_VARIANT=cu126
 ```
 
 ```powershell
-pnpm dev:docker:cuda
-# Tương đương, không cần pnpm:
-node scripts/docker-up.mjs --cuda
+node scripts/docker-up.mjs --mode full --check
+node scripts/docker-up.mjs --mode full
 ```
 
-Service có device `cuda` mới được thêm CUDA override và quyền truy cập GPU;
-service còn lại vẫn dùng CPU. Lệnh kiểm tra GPU bên trong Docker trước khi build.
+Launcher đọc `KOKORO_DEVICE` và `ASR_DEVICE` để chọn cấu hình build và cấp GPU.
+Có thể chọn CPU cho một trong hai service. Lệnh kiểm tra GPU bên trong Docker trước khi build.
 Máy cần NVIDIA driver và Docker GPU support (Docker Desktop dùng WSL2 trên Windows,
 NVIDIA Container Toolkit trên Linux). Không tự chuyển về CPU nếu GPU không hoạt động.
 
@@ -150,8 +147,38 @@ Nếu muốn dùng Docker Compose trực tiếp, thêm override tương ứng (b
 không cần CUDA). Các override này bật CUDA rõ ràng, không tự đọc device để chọn file:
 
 ```powershell
-docker compose -f docker-compose.yml -f compose.asr-cuda.yml -f compose.tts-cuda.yml up -d --build
+docker compose --profile asr --profile ai -f docker-compose.yml -f compose.asr-cuda.yml -f compose.tts-cuda.yml up -d --build
 ```
+
+### Gán tên miền
+
+Thêm `--domain` vào lệnh của chế độ đã chọn để bật Nginx edge. Khai báo tên máy
+chủ và URL theo cấu hình truy cập thực tế, ví dụ với cổng edge mặc định trên máy:
+
+```dotenv
+WEB_HOSTS=localhost
+ADMIN_HOSTS=admin.localhost
+API_HOSTS=api.localhost
+FRONTEND_URL=http://localhost:8080
+ADMIN_URL=http://admin.localhost:8080
+NEXT_PUBLIC_API_URL=http://api.localhost:8080/api
+NEXT_PUBLIC_ARENA_SOCKET_URL=http://api.localhost:8080/arena
+MEDIA_PUBLIC_BASE_URL=http://api.localhost:8080/media
+CORS_ALLOWED_ORIGINS=http://localhost:8080,http://admin.localhost:8080
+```
+
+```powershell
+node scripts/docker-up.mjs --mode cpu --domain
+node scripts/docker-up.mjs --mode full --domain
+```
+
+Với tên miền công khai, trỏ DNS hoặc reverse proxy HTTPS về edge và đổi các URL
+trên sang tên miền tương ứng. Nếu bật đăng nhập Google hoặc gửi link kích hoạt
+quản trị, cập nhật thêm `GOOGLE_CALLBACK_URL` hoặc `ADMIN_WEB_URL`. Nếu dùng Cloudflare Tunnel, cấu hình Public
+Hostnames hướng tới `http://edge:8080`, đặt `CLOUDFLARE_TUNNEL_TOKEN` trong `.env`
+và dùng `--tunnel` thay cho `--domain`. Giữ `PUBLIC_BIND_ADDRESS=127.0.0.1`
+khi tunnel hoặc reverse proxy trên cùng máy truy cập origin. Build lại frontend
+khi đổi các URL `NEXT_PUBLIC_*`.
 
 ## Giữ cache PyTorch/CUDA
 

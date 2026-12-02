@@ -7,30 +7,44 @@ import { setupEnvironment } from './setup-env.mjs';
 import { detectCompose, compatibilityOverride } from './docker-compat.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+const optionalServices = ['asr-service', 'asr-job-api', 'asr-job-runner', 'ollama', 'pdf-ai', 'pdf-ai-worker'];
 
-/** Ordinary Compose stays CPU-only. This launcher opts each configured service into CUDA. */
-export function buildPlan(env, { infra = false, cuda = false, services = [], composeFile } = {}) {
+export function buildPlan(env, { infra = false, cuda = false, ai = false, mode, domain = false, tunnel = false, services = [], composeFile } = {}) {
+  if (mode !== undefined && !['cpu', 'full'].includes(mode)) throw new Error('--mode must be cpu or full');
+  if (infra && (mode || domain || tunnel)) throw new Error('--mode, --domain and --tunnel require the application stack');
+  if (mode === 'cpu' && (cuda || ai || services.some(service => optionalServices.includes(service)))) {
+    throw new Error('CPU mode starts TTS on CPU with ASR and local AI disabled. Use --mode full for those services.');
+  }
   const files = [composeFile || (infra ? 'compose.infra.yml' : 'docker-compose.yml')];
+  const profiles = [];
+  if (!infra && mode !== 'cpu') profiles.push('asr');
+  if (mode === 'full' || ai) profiles.push('ai');
+  if (domain || tunnel) files.push('compose.edge.yml');
+  if (tunnel) profiles.push('tunnel');
   const gpuServices = [];
+  let hasCudaDevice = false;
   for (const [service, key, override] of [
     ['asr-service', 'ASR_DEVICE', 'compose.asr-cuda.yml'],
     ['tts-service', 'KOKORO_DEVICE', 'compose.tts-cuda.yml'],
   ]) {
-    const device = (env[key] || 'cpu').trim().toLowerCase();
+    const device = mode === 'cpu' ? 'cpu' : (env[key] || 'cpu').trim().toLowerCase();
     if (!['cpu', 'cuda'].includes(device)) throw new Error(`${key} must be cpu or cuda`);
     if (device === 'cuda') {
+      hasCudaDevice = true;
       files.push(override);
-      if (!services.length || services.includes(service)) gpuServices.push(service);
+      if (!services.length || services.includes(service) || (service === 'asr-service' && services.includes('asr-job-runner'))) {
+        gpuServices.push(service);
+      }
     }
   }
-  if (cuda && files.length === 1) {
+  if (cuda && !hasCudaDevice) {
     throw new Error('Set ASR_DEVICE=cuda and/or KOKORO_DEVICE=cuda in root .env first');
   }
   if (gpuServices.includes('tts-service') && !/^cu\d{3}$/.test(env.TORCH_CUDA_VARIANT || 'cu126')) {
     throw new Error('TORCH_CUDA_VARIANT must use a CUDA wheel variant, for example cu126');
   }
-  const compose = ['compose', ...files.flatMap(file => ['-f', file])];
-  return { files, gpuServices, compose, up: [...compose, 'up', '-d', '--build', ...services] };
+  const compose = ['compose', ...profiles.flatMap(profile => ['--profile', profile]), ...files.flatMap(file => ['-f', file])];
+  return { files, profiles, gpuServices, compose, up: [...compose, 'up', '-d', '--build', ...services] };
 }
 
 export function main(args = process.argv.slice(2)) {
@@ -39,6 +53,10 @@ export function main(args = process.argv.slice(2)) {
   --init             Create a private env file with random secrets if missing
   --check            Validate Docker/Compose without building or starting
   --bootstrap-admin  Explicitly create/reuse the configured admin and grant the first SUPER_ADMIN
+  --mode cpu|full    CPU with TTS only, or full application with ASR and local AI
+  --domain           Enable the Nginx host-based ingress in either application mode
+  --tunnel           Enable domain ingress and Cloudflare Tunnel
+  --pull-models      Pull configured Ollama models after starting the full stack
   --env-file PATH    Use a separate env file (default: .env)
   --project-name ID  Isolate containers, volumes and shared local images
   --compose-file PATH Use an existing installation's Compose configuration
@@ -51,9 +69,10 @@ export function main(args = process.argv.slice(2)) {
     return;
   }
   const values = {};
+  const valueFlags = ['--env-file', '--project-name', '--compose-file', '--mode'];
   args = args.filter((arg, index) => {
-    if (['--env-file', '--project-name', '--compose-file'].includes(args[index - 1])) return false;
-    if (['--env-file', '--project-name', '--compose-file'].includes(arg)) {
+    if (valueFlags.includes(args[index - 1])) return false;
+    if (valueFlags.includes(arg)) {
       const value = args[index + 1];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
       values[arg] = value;
@@ -63,7 +82,7 @@ export function main(args = process.argv.slice(2)) {
   });
   const flags = new Set(args.filter(arg => arg.startsWith('--')));
   for (const flag of flags) {
-    if (!['--infra', '--cuda', '--dry-run', '--check', '--init', '--bootstrap-admin', '--ai', '--legacy-builder', '--no-build'].includes(flag)) throw new Error(`Unknown option ${flag}`);
+    if (!['--infra', '--cuda', '--dry-run', '--check', '--init', '--bootstrap-admin', '--ai', '--legacy-builder', '--no-build', '--domain', '--tunnel', '--pull-models'].includes(flag)) throw new Error(`Unknown option ${flag}`);
   }
   const services = args.filter(arg => !arg.startsWith('--'));
   if (services.some(service => !/^[a-z][a-z0-9-]*$/.test(service))) throw new Error('Invalid service name');
@@ -85,10 +104,18 @@ export function main(args = process.argv.slice(2)) {
       throw new Error('Saved installation configuration is missing. Select the correct --compose-file explicitly.');
     console.log(`[docker-up] Reusing installation configuration: ${composeFile}`);
   }
-  const plan = buildPlan(settings, { infra: flags.has('--infra'), cuda: flags.has('--cuda'), services, composeFile });
+  const mode = values['--mode'];
+  const plan = buildPlan(settings, {
+    infra: flags.has('--infra'), cuda: flags.has('--cuda'), ai: flags.has('--ai'),
+    mode, domain: flags.has('--domain'), tunnel: flags.has('--tunnel'), services, composeFile,
+  });
+  if (flags.has('--pull-models') && (!plan.profiles.includes('ai') || services.length)) {
+    throw new Error('--pull-models requires the full stack with AI enabled and no service selection');
+  }
   const required = new Set(plan.files.flatMap(file => [...readFileSync(resolve(root, file), 'utf8')
     .matchAll(/\$\{([A-Z0-9_]+):\?/g)].map(match => match[1])));
   if (flags.has('--bootstrap-admin')) required.add('DEFAULT_ADMIN_PASSWORD');
+  if (flags.has('--tunnel')) required.add('CLOUDFLARE_TUNNEL_TOKEN');
   const invalid = [...required].filter(key => !settings[key] || settings[key].startsWith('CHANGE_'));
   if (invalid.length) throw new Error(`Configure real values for: ${invalid.join(', ')}. --init generates secrets only for a missing env file; it never overwrites an existing file.`);
   console.log(`[docker-up] CUDA services: ${plan.gpuServices.join(', ') || 'none (CPU)'}`);
@@ -97,6 +124,8 @@ export function main(args = process.argv.slice(2)) {
   if (flags.has('--dry-run')) return;
   const composeTool = detectCompose();
   const dockerEnv = { ...process.env };
+  // Explicit modes must not inherit unrelated profiles from the shell or .env.
+  if (mode) dockerEnv.COMPOSE_PROFILES = '';
   const run = (command, capture = false, executable = 'docker') => {
     // Compose must expand its own .env references; do not copy raw .env into the shell.
     const result = spawnSync(executable, command, { cwd: root, env: dockerEnv, ...(capture ? { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30000 } : { stdio: 'inherit' }), shell: false });
@@ -108,8 +137,11 @@ export function main(args = process.argv.slice(2)) {
     throw new Error('Use Linux containers in Docker Desktop; Windows container mode cannot run these images.');
   const compose = [...composeTool.prefix, '--project-directory', root, '--env-file', envFile,
     ...(projectName ? ['--project-name', projectName] : []),
-    ...(flags.has('--ai') ? ['--profile', 'ai'] : []), ...plan.files.flatMap(file => ['-f', file])];
+    ...plan.profiles.flatMap(profile => ['--profile', profile]), ...plan.files.flatMap(file => ['-f', file])];
   const config = JSON.parse(run([...compose, 'config', '--format', 'json'], true, composeTool.command));
+  if (mode === 'cpu' && optionalServices.some(service => config.services[service])) {
+    throw new Error('Selected Compose file has ASR or local AI outside its optional profiles.');
+  }
   const expectedHost = config.services['content-service']?.environment?.PGHOST;
   if (expectedHost && config.name) {
     const existing = spawnSync('docker', ['inspect', '--format', '{{json .Config.Env}}', `${config.name}-content-service-1`], { encoding: 'utf8', timeout: 5000, shell: false });
@@ -148,7 +180,19 @@ export function main(args = process.argv.slice(2)) {
   // on a new machine. Limit concurrent builds on machines with less RAM.
   dockerEnv.COMPOSE_PARALLEL_LIMIT = dockerEnv.COMPOSE_PARALLEL_LIMIT || '1';
   if (!flags.has('--no-build')) run([...compose, 'build', ...services], false, composeTool.command);
+  if (mode === 'cpu' && !services.length) {
+    const allProfiles = [...compose, '--profile', 'asr', '--profile', 'ai'];
+    const defined = new Set(run([...allProfiles, 'config', '--services'], true, composeTool.command).trim().split(/\r?\n/));
+    const stop = optionalServices.filter(service => defined.has(service));
+    if (stop.length) run([...allProfiles, 'stop', ...stop], false, composeTool.command);
+  }
   run([...compose, 'up', '-d', '--no-build', '--wait', '--wait-timeout', '600', ...services], false, composeTool.command);
+  if (flags.has('--pull-models')) {
+    const pdf = config.services['pdf-ai']?.environment;
+    const captions = config.services['youtube-captions']?.environment;
+    const models = new Set([pdf?.OLLAMA_MODEL, pdf?.PDF_AI_VISION_MODEL, captions?.CAPTION_SENTENCE_MODEL].filter(Boolean));
+    for (const model of models) run([...compose, 'exec', '-T', 'ollama', 'ollama', 'pull', model], false, composeTool.command);
+  }
   if (flags.has('--bootstrap-admin')) run([...compose, 'run', '--rm', '--no-deps', 'admin-seed', 'node', 'scripts/bootstrap-local-admin.mjs', '--apply'], false, composeTool.command);
   if (rememberInstallation) {
     mkdirSync(resolve(root, '.local'), { recursive: true });
