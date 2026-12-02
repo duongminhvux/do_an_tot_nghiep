@@ -4,12 +4,9 @@ import { LoadError } from '@/components/ui/load-error';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAdminUsers } from '@/features/users/use-admin-users';
 import { useTranslation } from 'react-i18next';
-import { userService } from '@/services/user.service';
 import {
-  CreateUserPayload,
-  UpdateUserPayload,
   UserItem,
   UserRole,
   UserStatus,
@@ -65,7 +62,6 @@ export default function UsersPage() {
   const params = useParams();
   const router = useRouter();
   const locale = (params?.locale as string) || 'vi';
-  const queryClient = useQueryClient();
 
   // Search & filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,18 +89,13 @@ export default function UsersPage() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Query users directly from server
-  const { data: usersData, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-users', debouncedSearch, statusFilter, dateFilter, page],
-    queryFn: () =>
-      userService.getAll({
-        search: debouncedSearch || undefined,
-        status: statusFilter,
-        dateRange: dateFilter,
-        page,
-        limit: 10,
-      }),
-  });
+  const {
+    list: { data: usersData, isLoading, isError, refetch },
+    createMutation,
+    updateMutation,
+    banMutation,
+    deleteMutation,
+  } = useAdminUsers(debouncedSearch, statusFilter, dateFilter, page);
 
   const usersList = useMemo(() => usersData?.items || [], [usersData]);
   const total = usersData?.total || 0;
@@ -130,45 +121,6 @@ export default function UsersPage() {
     );
   };
 
-  // Mutations
-  const createMutation = useMutation({
-    mutationFn: (payload: CreateUserPayload) => userService.create(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({
-      id,
-      payload,
-      recordId,
-    }: {
-      id: string;
-      payload: UpdateUserPayload;
-      recordId?: string;
-    }) => userService.update(id, payload, recordId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-    },
-  });
-
-  const banMutation = useMutation({
-    mutationFn: ({ id, recordId }: { id: string; recordId?: string }) =>
-      userService.toggleBan(id, recordId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: ({ id, recordId }: { id: string; recordId?: string }) =>
-      userService.delete(id, recordId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      setSelectedCheckboxIds((prev) => prev.filter((i) => i !== deletingUser?.id));
-    },
-  });
 
   if (isError) return <LoadError onRetry={() => { void refetch(); }} />;
 
@@ -586,6 +538,7 @@ export default function UsersPage() {
         onOpenChange={(open) => !open && setDeletingUser(null)}
         onConfirm={async (id) => {
           await deleteMutation.mutateAsync({ id, recordId: deletingUser?._id });
+          setSelectedCheckboxIds((previous) => previous.filter((selectedId) => selectedId !== id));
         }}
       />
     </div>

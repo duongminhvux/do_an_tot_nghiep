@@ -1,5 +1,6 @@
 import type { GameAudioSettings } from "@/features/minigames/shared/audio-settings";
 import apiClient from "@/lib/axios";
+import type { FriendPlayer } from "@/lib/friendly-arena";
 import { ApiResponse } from "@/services/types";
 
 export type ArenaProfile = {
@@ -54,6 +55,13 @@ export type ArenaRecentMatch = {
 };
 
 export const arenaService = {
+  async searchFriendPlayers(search: string) {
+    const response = await apiClient.get<ApiResponse<FriendPlayer[]>>(
+      "/arena/friend/players",
+      { params: { search } },
+    );
+    return response.data.data;
+  },
   getMatchAudio: async (matchId: string, signal?: AbortSignal) =>
     (
       await apiClient.get<ApiResponse<GameAudioSettings>>(

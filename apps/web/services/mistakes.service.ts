@@ -1,4 +1,6 @@
 import apiClient from "@/lib/axios";
+import type { ApiResponse } from "@/services/types";
+import type { WordDetail } from "@/types/vocabulary";
 import type {
   MistakeDetail,
   MistakeList,
@@ -31,6 +33,9 @@ export const mistakesService = {
     ).data.data;
   },
   async reviewWord(id: string) {
-    return (await apiClient.get(`/learning/mistakes/${id}/review-word`)).data;
+    type ReviewWords = { wordId: WordDetail }[];
+    return (await apiClient.get<ApiResponse<ReviewWords> | ReviewWords>(
+      `/learning/mistakes/${id}/review-word`,
+    )).data;
   },
 };

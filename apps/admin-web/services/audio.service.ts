@@ -3,6 +3,12 @@ import { apiPayload } from '@/lib/api-payload';
 
 export type AudioAccent = 'us' | 'uk' | 'both';
 
+export interface VocabularyAudioJob {
+  state: 'waiting' | 'active' | 'completed' | 'failed';
+  progress?: { total?: number; processed?: number; succeeded?: number; failed?: number };
+  failedReason?: string;
+}
+
 export interface AudioJobStatus {
   id: string;
   name: string;
@@ -57,7 +63,7 @@ export const audioService = {
 
   bulkVocabulary: async (ids: string[], accent: AudioAccent = 'us') => {
     const res = await apiClient.post('/admin/audio/vocabulary/bulk', { ids, accent });
-    return apiPayload(res.data);
+    return apiPayload<{ jobId?: string; data?: { jobId?: string } }>(res.data);
   },
 
   generateToeicQuestion: async (questionId: string, payload?: { primaryVoiceId?: string; secondaryVoiceId?: string }) => {
@@ -96,5 +102,10 @@ export const audioService = {
   getJob: async (jobId: string) => {
     const res = await apiClient.get(`/admin/audio/jobs/${jobId}`);
     return apiPayload(res.data);
+  },
+  async getVocabularyJob(jobId: string) {
+    const job: VocabularyAudioJob | { data: VocabularyAudioJob } | null =
+      await audioService.getJob(jobId);
+    return job && 'data' in job ? job.data : job;
   },
 };

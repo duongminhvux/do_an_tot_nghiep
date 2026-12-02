@@ -9,11 +9,25 @@ import {
 } from '@/types';
 import { ApiResponse } from '@/services/types';
 
+type CheckedProgress = DictationProgress & {
+  grading: { score: number; isCorrect: boolean; errors: number; totalWords: number };
+};
+
+function dictationData<T extends object>(response: T | ApiResponse<T>): T {
+  if ('data' in response) return response.data;
+  return response;
+}
+
 export const dictationService = {
   recordHint: async (lessonId:string,segmentIndex:number) =>
     (await apiClient.post(`/dictation/${lessonId}/progress/hint`,{segmentIndex})).data,
-  checkAnswer:async(lessonId:string,segmentIndex:number,answer:string)=>
-    (await apiClient.post<ApiResponse<DictationProgress & {grading:{score:number;isCorrect:boolean;errors:number;totalWords:number}}>>(`/dictation/${lessonId}/progress/check`,{segmentIndex,answer})).data,
+  async checkAnswer(lessonId: string, segmentIndex: number, answer: string) {
+    const response = await apiClient.post<CheckedProgress | ApiResponse<CheckedProgress>>(
+      `/dictation/${lessonId}/progress/check`,
+      { segmentIndex, answer },
+    );
+    return dictationData<CheckedProgress>(response.data);
+  },
 
   getTopics: async () => {
     const res = await apiClient.get<ApiResponse<DictationTopicSummary[]>>('/dictation/topics');
@@ -29,9 +43,12 @@ export const dictationService = {
     return res.data;
   },
 
-  getBySlug: async (slug: string) => {
-    const res = await apiClient.get<ApiResponse<DictationLessonDetail>>(`/dictation/slug/${slug}`);
-    return res.data;
+  getBySlug: async (slug: string, signal?: AbortSignal) => {
+    const res = await apiClient.get<DictationLessonDetail | ApiResponse<DictationLessonDetail>>(
+      `/dictation/slug/${slug}`,
+      { signal },
+    );
+    return dictationData<DictationLessonDetail>(res.data);
   },
 
   getProgressOverview: async () => {
@@ -54,19 +71,19 @@ export const dictationService = {
 
 
   revealSegment: async (lessonId: string, segmentIndex: number) => {
-    const res = await apiClient.post<ApiResponse<DictationProgress>>(
+    const res = await apiClient.post<DictationProgress | ApiResponse<DictationProgress>>(
       `/dictation/${lessonId}/progress/reveal-segment`,
       { segmentIndex,eventId:crypto.randomUUID() },
     );
-    return res.data;
+    return dictationData<DictationProgress>(res.data);
   },
 
   revealTranscript: async (lessonId: string) => {
-    const res = await apiClient.post<ApiResponse<DictationProgress>>(
+    const res = await apiClient.post<DictationProgress | ApiResponse<DictationProgress>>(
       `/dictation/${lessonId}/progress/reveal-transcript`,
       {eventId:crypto.randomUUID()},
     );
-    return res.data;
+    return dictationData<DictationProgress>(res.data);
   },
 
   recordReplay: async (lessonId: string, segmentIndex: number) => {

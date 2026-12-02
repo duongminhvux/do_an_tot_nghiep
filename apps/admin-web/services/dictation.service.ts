@@ -1,5 +1,6 @@
 import apiClient from '@/lib/axios';
 import type { DictationSettings } from '@repo/shared-types/dictation-settings';
+import type { WordDetail } from '@/services/types';
 
 export interface DictationSettingsResponse { revision: number; updatedAt: string | null; config: DictationSettings }
 import type {DictationLearnersPage,DictationPracticeSession,DictationHistoryPage,DictationHistoryEvent} from '@/types/dictation-history';
@@ -16,6 +17,23 @@ import {
 } from '@/types';
 
 export const dictationService = {
+  async previewPronunciation(word: string, accent: string) {
+    const response = await apiClient.get<ApiResponse<{ audio: string }>>(
+      '/learning/saved-words/pronunciation',
+      { params: { word, accent } },
+    );
+    return response.data.data.audio;
+  },
+  async lookupPreviewWord(word: string) {
+    const response = await apiClient.get<ApiResponse<(WordDetail & {
+      sourceName?: string;
+      sourceUrl?: string;
+      ipaDerivedFrom?: string;
+      licenseUrl?: string;
+      translationSource?: string;
+    }) | null>>('/learning/saved-words/lookup', { params: { word } });
+    return response.data.data;
+  },
   getSettings: async () =>
     (await apiClient.get<ApiResponse<DictationSettingsResponse>>('/admin/dictation/settings')).data.data,
   saveSettings: async (revision: number, config: DictationSettings) =>

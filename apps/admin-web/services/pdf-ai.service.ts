@@ -39,7 +39,45 @@ export interface PdfAiJob {
   };
 }
 
+export interface PdfAiLearningCorpus {
+  counts: Record<string, number>;
+  samples: {
+    id: string;
+    number: number;
+    part: number;
+    kind: string;
+    status: string;
+    before: unknown;
+    after: unknown;
+    reviewNote?: string;
+    provenance: {
+      examId?: string;
+      testNumber?: number;
+      legacyBaseline?: boolean;
+      scriptPages?: number[];
+      sourcePages?: number[];
+      sourceImages?: { section: string; page: number; imageUrl: string }[];
+    };
+  }[];
+  total: number;
+  queued: number;
+}
+
+export type PdfAiReviewStatus = "gold" | "rejected";
+
 export const pdfAiService = {
+  async getLearningCorpus() {
+    const response = await apiClient.get<{ data: PdfAiLearningCorpus }>(
+      "/admin/pdf-ai/learning",
+    );
+    return response.data.data;
+  },
+  async reviewLearningSample(id: string, status: PdfAiReviewStatus, note: string) {
+    await apiClient.post(`/admin/pdf-ai/learning/${id}/review`, { status, note });
+  },
+  async retryLearningTransfer() {
+    await apiClient.post("/admin/pdf-ai/learning/retry");
+  },
   async startBundle(
     testNumber: number,
     files: Record<"lc" | "rc" | "lc_answers" | "rc_answers", File> & {lc_script?: File},

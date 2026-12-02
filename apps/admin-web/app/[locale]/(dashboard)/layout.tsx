@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { AdminHeaderActions } from '@/components/admin-header-actions';
 import AuthGuard from '@/components/auth-guard';
 import { AppSidebar } from '@/components/app-sidebar';
+import { ImageCropperProvider } from '@/components/image-cropper/image-cropper-provider';
 import {
   SidebarInset,
   SidebarProvider,
@@ -83,7 +84,7 @@ export default function DashboardLayout({
 
           {/* Page Content */}
           <div className="min-w-0 flex-1 w-full">
-            {children}
+            <ImageCropperProvider>{children}</ImageCropperProvider>
           </div>
         </SidebarInset>
       </SidebarProvider>

@@ -1,5 +1,4 @@
 "use client";
-import { ImageCropperProvider } from '@/components/image-cropper/image-cropper-provider';
 import { ActivationTokenProvider } from "@/components/iam/activation-token-context";
 import type { SiteSettings } from "@repo/shared-types/site-settings";
 import { SiteSettingsProvider } from "./site-settings-provider";
@@ -21,7 +20,7 @@ export function AppProviders({
       <QueryProvider>
         <SiteSettingsProvider initialSettings={siteSettings}>
           <ActivationTokenProvider>
-            <I18nProvider><ImageCropperProvider>{children}</ImageCropperProvider></I18nProvider>
+            <I18nProvider>{children}</I18nProvider>
           </ActivationTokenProvider>
         </SiteSettingsProvider>
       </QueryProvider>

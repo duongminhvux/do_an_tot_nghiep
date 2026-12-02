@@ -44,12 +44,10 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { surface } from "@/components/ui/page";
 import { arenaSocket } from "@/lib/arena-socket";
-import apiClient from "@/lib/axios";
+import { useFriendInvitePlayers } from "@/features/arena/use-friend-invite-players";
 import {
   friendlyRequest,
   type FriendMode,
-  type FriendPlayer,
-  type FriendPresenceUpdate,
   type FriendRoomSnapshot,
   type FriendRoomSettings,
   type FriendInvite,
@@ -72,9 +70,7 @@ export function FriendlyLobby({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(arenaSocket.connected);
-  const [players, setPlayers] = useState<FriendPlayer[]>([]);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [playersLoading, setPlayersLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<{
     inviteId: string;
@@ -233,59 +229,12 @@ export function FriendlyLobby({
       .sort()
       .join(",") || "";
 
-  useEffect(() => {
-    if (!room?.roomId || !host || !waiting || full || !inviteOpen) return;
-    let active = true;
-    let requestVersion = 0;
-    let timer: number | undefined;
-    const members = new Set(memberIds.split(","));
-
-    const loadPlayers = async () => {
-      const version = ++requestVersion;
-      try {
-        const result = await apiClient.get<{ data: FriendPlayer[] }>(
-          "/arena/friend/players",
-          { params: { search } },
-        );
-        if (active && version === requestVersion) {
-          setPlayers(
-            result.data.data.filter((player) => !members.has(player.userId)),
-          );
-        }
-      } catch {
-        if (active && version === requestVersion) setPlayers([]);
-      } finally {
-        if (active && version === requestVersion) setPlayersLoading(false);
-      }
-    };
-
-    const refresh = () => {
-      setPlayersLoading(true);
-      // An older HTTP snapshot must not overwrite a newer presence event.
-      requestVersion++;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => void loadPlayers(), 250);
-    };
-    const presenceChanged = ({ userId, online }: FriendPresenceUpdate) => {
-      setPlayers((current) =>
-        current.map((player) =>
-          player.userId === userId ? { ...player, online } : player,
-        ),
-      );
-      refresh();
-    };
-
-    arenaSocket.on("arena:presence-changed", presenceChanged);
-    arenaSocket.on("arena:authenticated", refresh);
-    refresh();
-    return () => {
-      active = false;
-      requestVersion++;
-      window.clearTimeout(timer);
-      arenaSocket.off("arena:presence-changed", presenceChanged);
-      arenaSocket.off("arena:authenticated", refresh);
-    };
-  }, [room?.roomId, memberIds, full, host, waiting, search, inviteOpen]);
+  const { players, playersLoading } = useFriendInvitePlayers(
+    room?.roomId,
+    host && waiting && !full && inviteOpen,
+    memberIds,
+    search,
+  );
 
   useEffect(() => {
     if (!room?.roomId) return;

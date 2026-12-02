@@ -3,7 +3,7 @@ import { GameAudioToggle } from "../shared/game-audio-toggle";
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMinigameSetup } from "../shared/use-minigame-setup";
 import { Keyboard } from "lucide-react";
 import {
   ErrorState,
@@ -11,72 +11,16 @@ import {
   PageHeader,
   PageShell,
 } from "@/components/ui/page";
-import { typingRushService, gameErrorCode } from "./service";
+import { typingRushService } from "./service";
 import { TypingRushSetup } from "./components/typing-rush-setup";
 import { TypingRushGame } from "./components/typing-rush-game";
-import type { GameSession, StartRequest } from "./types";
 export function TypingRushPage() {
   const params = useParams(),
     locale = params.locale === "en" ? "en" : "vi";
   const { t } = useTranslation("minigames");
   const [selected, setSelected] = useState<string[]>([]);
-  const [session, setSession] = useState<{
-    data: GameSession;
-    key: number;
-  } | null>(null);
-  const [starting, setStarting] = useState(false),
-    [error, setError] = useState("");
-  const sources = useQuery({
-    queryKey: ["minigame-sources"],
-    queryFn: typingRushService.sources,
-    enabled: !session,
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: session ? false : 30000,
-  });
-  const stats = useQuery({
-    queryKey: ["typing-rush-stats"],
-    queryFn: typingRushService.stats,
-    enabled: !session,
-    refetchOnWindowFocus: false,
-  });
-  const start = async () => {
-    if (starting) return;
-    setStarting(true);
-    setError("");
-    const request: StartRequest = {
-      difficulty: "NORMAL",
-      sources: selected.map((key) => {
-        const [type, id] = key.split(":");
-        return { type: type as "SYSTEM" | "USER", id: id! };
-      }),
-    };
-    try {
-      const data = await typingRushService.start(request);
-      setSession({ data, key: Date.now() });
-    } catch (e) {
-      const code = gameErrorCode(e);
-      const refreshed =
-        code === "TYPING_RUSH_MIN_WORDS" ? await sources.refetch() : null;
-      setError(
-        code === "MINIGAME_DISABLED"
-          ? t("disabled")
-          : code === "TYPING_RUSH_MIN_WORDS"
-            ? t("minimum_words", {
-                count:
-                  refreshed?.data?.settings?.minWordCount ??
-                  sources.data?.settings?.minWordCount ??
-                  10,
-              })
-            : code === "MINIGAME_SOURCE_UNAVAILABLE"
-              ? t("source_unavailable")
-              : t("request_failed"),
-      );
-    } finally {
-      setStarting(false);
-    }
-  };
+  const { session, sources, stats, error, starting, start, changeSources } =
+    useMinigameSetup("typing-rush", typingRushService, "TYPING_RUSH_MIN_WORDS");
   if (session)
     return (
       <main className="flex h-[calc(100dvh-3.5rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-hidden bg-background p-2 sm:p-3">
@@ -100,11 +44,8 @@ export function TypingRushPage() {
           session={session.data}
           locale={locale}
           starting={starting}
-          onAgain={() => void start()}
-          onChange={() => {
-            setSession(null);
-            setError("");
-          }}
+          onAgain={() => start(selected)}
+          onChange={changeSources}
         />
       </main>
     );
@@ -125,16 +66,16 @@ export function TypingRushPage() {
           onRetry={() => void sources.refetch()}
           retryLabel={t("retry")}
         />
-      ) : (
+      ) : sources.data ? (
         <TypingRushSetup
-          sources={sources.data!}
+          sources={sources.data}
           stats={stats.data}
           selected={selected}
           onSelect={setSelected}
           busy={starting}
-          onStart={() => void start()}
+          onStart={() => start(selected)}
         />
-      )}
+      ) : null}
     </PageShell>
   );
 }

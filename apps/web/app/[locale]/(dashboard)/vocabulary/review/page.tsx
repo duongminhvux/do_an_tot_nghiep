@@ -1,5 +1,5 @@
 "use client";
-import { useAppSelector } from "@/redux/hooks";
+import { useVocabularyReview } from "@/features/vocabulary/use-vocabulary-review";
 
 import React, {
   useState,
@@ -10,16 +10,14 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { mistakesService } from "@/services/mistakes.service";
 import { useTranslation } from "react-i18next";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, RotateCcw } from "lucide-react";
 
 import { learningService } from "@/services/learning.service";
 import { savedWordsService } from "@/services/saved-words.service";
 import { SrsRatingType } from "@/types/learning";
 import {
-  WordDetail,
   WordPartDetail,
   WordMeaningDetail,
 } from "@/types/vocabulary";
@@ -58,7 +56,6 @@ export default function SrsReviewPage() {
   const practiceWord = searchParams.get("wordId");
   const scope = searchParams.get("scope");
   const practiceSearch = searchParams.get("search");
-  const viewerId = useAppSelector((state) => state.auth.user?._id);
   const queryClient = useQueryClient();
   const locale = (params?.locale as string) || "vi";
 
@@ -68,54 +65,17 @@ export default function SrsReviewPage() {
     }
   }, [locale, i18n]);
 
-  // 1. Fetch due reviews from Backend
   const {
-    data: dueRes,
-    isLoading: isDueLoading,
-    isError: isDueError,
-    refetch,
-  } = useQuery({
-    queryKey: [
-      "due-reviews",
-      viewerId,
-      mistakeId,
-      practiceWord,
-      scope,
-      practiceSearch,
-    ],
-    refetchOnWindowFocus: false,
-    queryFn: () =>
-      mistakeId
-        ? mistakesService.reviewWord(mistakeId)
-        : practiceWord || scope
-          ? learningService.getPracticeWords({
-              wordId: practiceWord || undefined,
-              status: scope || "ALL",
-              search: practiceSearch || undefined,
-            })
-          : learningService.getDueReviews(50),
-  });
-
-  // 2. Fetch saved words IDs for bookmark status
-  const { data: savedIdsRes } = useQuery({
-    queryKey: ["saved-words-ids"],
-    queryFn: () => savedWordsService.getSavedIds(),
-  });
-
-  const wordsList: WordDetail[] = useMemo(() => {
-    const raw = (dueRes as any)?.data || dueRes || [];
-    const list = Array.isArray(raw) ? raw : [];
-    return list
-      .map((item: any) =>
-        typeof item.wordId === "object" ? item.wordId : null,
-      )
-      .filter((w): w is WordDetail => !!w && !!w._id);
-  }, [dueRes]);
+    due: { isLoading: isDueLoading, isError: isDueError, refetch },
+    savedIds: { data: savedIdsRes },
+    wordsList,
+    recordMutation,
+  } = useVocabularyReview(mistakeId, practiceWord, scope, practiceSearch);
 
   // Saved Words State
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
   useEffect(() => {
-    const rawIds = (savedIdsRes as any)?.data || savedIdsRes;
+    const rawIds = Array.isArray(savedIdsRes) ? savedIdsRes : savedIdsRes?.data;
     if (Array.isArray(rawIds)) {
       setSavedWords(new Set(rawIds));
     }
@@ -156,22 +116,6 @@ export default function SrsReviewPage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [autoPlayAudio, setAutoPlayAudio] = useState(true);
 
-  // Mutation to record review rating
-  const recordMutation = useMutation({
-    mutationFn: ({
-      wordId,
-      rating,
-    }: {
-      wordId: string;
-      rating: SrsRatingType;
-    }) => learningService.recordReview(wordId, rating),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["due-reviews-check"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-study-stats"] });
-      queryClient.invalidateQueries({ queryKey: ["word-library"] });
-      queryClient.invalidateQueries({ queryKey: ["review-stats"] });
-    },
-  });
 
   const currentWord = wordsList[currentIndex] || null;
 
@@ -579,7 +523,7 @@ export default function SrsReviewPage() {
     const wordId = currentWord._id;
     try {
       const res = await savedWordsService.toggle(wordId);
-      const isNowSaved = (res as any)?.data?.saved ?? false;
+      const isNowSaved = res?.data?.saved ?? false;
       setSavedWords((prev) => {
         const next = new Set(prev);
         if (isNowSaved) {

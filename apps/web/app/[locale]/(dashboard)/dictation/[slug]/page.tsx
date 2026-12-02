@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDictationPractice } from "@/features/dictation/use-dictation-practice";
 import { dictationService } from "@/services/dictation.service";
 import { savedWordsService } from "@/services/saved-words.service";
 import {
@@ -23,10 +23,6 @@ import {
 } from "@repo/shared-types/dictation-settings";
 import { sentenceAtTime } from "@repo/ui/dictation-timeline";
 import { dictationDictionaryEntry } from "@repo/ui/dictation-dictionary";
-import type {
-  DictationLessonDetail,
-  DictationProgress,
-} from "@/types/dictation";
 import {
   ErrorState,
   LoadingState,
@@ -34,10 +30,6 @@ import {
   PageShell,
 } from "@/components/ui/page";
 
-
-function unwrap<T>(value: any): T {
-  return (value?.data ?? value) as T;
-}
 
 export default function DictationPracticePage() {
   const { t } = useTranslation("dictation");
@@ -47,14 +39,13 @@ export default function DictationPracticePage() {
     requestedSegmentRaw === null ? -1 : Number(requestedSegmentRaw);
   const locale = (params?.locale as string) || "vi";
   const slug = String(params?.slug || "");
-  const queryClient = useQueryClient();
-
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["dictation-detail", slug],
-    queryFn: () => dictationService.getBySlug(slug),
-    enabled: Boolean(slug),
-  });
-  const lesson = unwrap<DictationLessonDetail>(data);
+  const {
+    detail: { data: lesson, isLoading, isError },
+    attemptMutation,
+    revealMutation,
+    transcriptMutation,
+    saveWordMutation,
+  } = useDictationPractice(slug);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -67,7 +58,7 @@ export default function DictationPracticePage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [autoPlayNext, setAutoPlayNext] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [progress, setProgress] = useState<DictationProgress | null>(null);
+  const progress = lesson?.progress;
 
   const lessonAudioRef = useRef<HTMLAudioElement | null>(null);
   const youtubeRef = useRef<YoutubePlayerHandle>(null);
@@ -135,7 +126,6 @@ export default function DictationPracticePage() {
 
   useEffect(() => {
     if (!lesson) return;
-    setProgress(lesson.progress || null);
     const nextIndex = lesson.progress?.completed
       ? 0
       : Math.min(
@@ -164,27 +154,6 @@ export default function DictationPracticePage() {
     },
     [],
   );
-
-  const updateProgressCaches = (next: DictationProgress) => {
-    setProgress(next);
-    queryClient.invalidateQueries({ queryKey: ["dictation-topics"] });
-    queryClient.invalidateQueries({ queryKey: ["dictation-topic"] });
-    queryClient.invalidateQueries({
-      queryKey: ["dictation-progress-overview"],
-    });
-  };
-
-  const attemptMutation = useMutation({
-    mutationFn: ({ index, answer }: { index: number; answer: string }) =>
-      dictationService.checkAnswer(lesson._id, index, answer),
-  });
-  const revealMutation = useMutation({
-    mutationFn: (index: number) =>
-      dictationService.revealSegment(lesson._id, index),
-  });
-  const transcriptMutation = useMutation({
-    mutationFn: () => dictationService.revealTranscript(lesson._id),
-  });
 
   const goTo = useCallback(
     (index: number) => {
@@ -405,23 +374,17 @@ export default function DictationPracticePage() {
   );
 
   const checkAnswer = useCallback(async () => {
-    if (!current || !answer.trim() || attemptMutation.isPending || showAnswer)
+    if (!lesson || !current || !answer.trim() || attemptMutation.isPending || showAnswer)
       return;
     setCheckError("");
     try {
-      const response = await attemptMutation.mutateAsync({
+      const next = await attemptMutation.mutateAsync({
+        lessonId: lesson._id,
+        slug,
         index: currentIndex,
         answer,
       });
-      const next = unwrap<DictationProgress>(response);
-      const grade = unwrap<{
-        grading: {
-          score: number;
-          isCorrect: boolean;
-          errors: number;
-          totalWords: number;
-        };
-      }>(response).grading;
+      const grade = next.grading;
       const correct = grade.isCorrect;
       if (live.current.index !== currentIndex) {
         drafts.current.set(currentIndex, {
@@ -430,12 +393,10 @@ export default function DictationPracticePage() {
           showAnswer:
             correct || Boolean(next.revealedSegments?.includes(currentIndex)),
         });
-        updateProgressCaches(next);
         return;
       }
       setGrading(grade);
       setResult(correct ? "correct" : "incorrect");
-      updateProgressCaches(next);
       const state = next.segmentProgress?.find(
         (item) => item.segmentIndex === currentIndex,
       );
@@ -459,24 +420,24 @@ export default function DictationPracticePage() {
     attemptMutation,
     current,
     currentIndex,
+    lesson,
     playCurrent,
     scheduleNext,
     showAnswer,
+    slug,
   ]);
 
   const revealCurrent = useCallback(async () => {
-    if (!current || revealMutation.isPending || showAnswer) return;
+    if (!lesson || !current || revealMutation.isPending || showAnswer) return;
     try {
-      const response = await revealMutation.mutateAsync(currentIndex);
-      const next = unwrap<DictationProgress>(response);
-      updateProgressCaches(next);
+      await revealMutation.mutateAsync({ lessonId: lesson._id, slug, index: currentIndex });
       setShowAnswer(true);
       setResult("incorrect");
       setTimeout(() => playCurrent(false), 180);
     } catch {
       // no-op
     }
-  }, [current, currentIndex, playCurrent, revealMutation, showAnswer]);
+  }, [current, currentIndex, lesson, playCurrent, revealMutation, showAnswer, slug]);
 
   const requestTranscript = useCallback(() => {
     if (!settings.transcript.enabled) return;
@@ -497,10 +458,9 @@ export default function DictationPracticePage() {
   }, [progress?.completed, progress?.transcriptRevealed, settings.transcript]);
 
   const confirmTranscript = async () => {
+    if (!lesson) return;
     try {
-      const response = await transcriptMutation.mutateAsync();
-      const next = unwrap<DictationProgress>(response);
-      updateProgressCaches(next);
+      await transcriptMutation.mutateAsync({ lessonId: lesson._id, slug });
     } finally {
       lessonAudioRef.current?.pause();
       youtubeRef.current?.pause();
@@ -587,12 +547,11 @@ export default function DictationPracticePage() {
         onSaveWord={async (entry) => {
           const note =
             `Dictation: ${lesson.title}\n${current?.text || ""}`.slice(0, 2000);
-          await savedWordsService.savePersonal(
+          await saveWordMutation.mutateAsync([
             entry.word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""),
             [note, entry.note].filter(Boolean).join("\n").slice(0, 2000),
             { ipa: entry.ipa, translation: entry.meanings.join("\n") },
-          );
-          void queryClient.invalidateQueries({ queryKey: ["saved-words"] });
+          ]);
         }}
         onTranscript={() => {
           if (tab === "transcript") setTab("dictation");

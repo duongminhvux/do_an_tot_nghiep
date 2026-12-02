@@ -6,7 +6,7 @@ import type {
   StartRequest,
   ScoreRecord,
 } from "./types";
-export const typingRushService = {
+export const meaningTypingService = {
   async sources() {
     return (
       await apiClient.get<{ data: Sources }>(
@@ -38,8 +38,3 @@ export const typingRushService = {
     ).data.data;
   },
 };
-export function gameErrorCode(error: unknown): string {
-  const message = (error as { response?: { data?: { message?: unknown } } })
-    ?.response?.data?.message;
-  return typeof message === "string" ? message : "REQUEST_FAILED";
-}

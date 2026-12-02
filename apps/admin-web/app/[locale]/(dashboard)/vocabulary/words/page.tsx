@@ -3,11 +3,11 @@ import { LoadError } from '@/components/ui/load-error';
 import {PublicationBadge,PublicationFilter} from '@/components/publication/publication-controls';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminWords } from '@/features/vocabulary/use-admin-words';
 import { useTranslation } from 'react-i18next';
 import { useRouter, useSearchParams, useParams } from 'next/navigation';
-import { wordService, lessonService } from '@/services/vocabulary.service';
-import { audioService } from '@/services/audio.service';
+import { lessonService } from '@/services/vocabulary.service';
 import { WordListItem } from '@/types/vocabulary';
 import { Pagination } from '@/components/ui/pagination';
 import { WordDetailDialog } from '@/components/vocabulary/word-detail-dialog';
@@ -83,76 +83,6 @@ export default function WordsPage() {
   }, [action]);
 
   const queryClient = useQueryClient();
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [isBulking, setIsBulking] = useState(false);
-  const [audioJobId, setAudioJobId] = useState<string | null>(null);
-  const [audioJobError, setAudioJobError] = useState('');
-
-  const toggleActiveMutation = useMutation({
-    mutationFn: ({ id, nextActive }: { id: string; nextActive: boolean }) =>
-      wordService.toggleActive(id, nextActive),
-    onMutate: ({ id }) => {
-      setTogglingId(id);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['words'] });
-    },
-    onSettled: () => {
-      setTogglingId(null);
-    },
-  });
-
-  const handleToggleActive = (id: string, currentActive: boolean) => {
-    toggleActiveMutation.mutate({ id, nextActive: !currentActive });
-  };
-
-  const bulkActiveMutation = useMutation({
-    mutationFn: ({ ids, nextActive }: { ids: string[]; nextActive: boolean }) =>
-      wordService.bulkToggleActive(ids, nextActive),
-    onMutate: () => {
-      setIsBulking(true);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['words'] });
-      setSelectedIds([]);
-    },
-    onSettled: () => {
-      setIsBulking(false);
-    },
-  });
-
-  const handleBulkToggle = (nextActive: boolean) => {
-    if (selectedIds.length === 0) return;
-    bulkActiveMutation.mutate({ ids: selectedIds, nextActive });
-  };
-
-  const bulkAudioMutation = useMutation({
-    mutationFn: (accent: 'us' | 'uk' | 'both') => audioService.bulkVocabulary(selectedIds, accent),
-    onSuccess: (response: any) => {
-      const jobId = response?.data?.jobId || response?.jobId;
-      if (jobId) setAudioJobId(jobId);
-      setAudioJobError('');
-    },
-    onError: (err: any) => setAudioJobError(err?.response?.data?.message || err?.message || 'Không thể tạo audio hàng loạt.'),
-  });
-
-  const audioJobQuery = useQuery({
-    queryKey: ['audio-job', audioJobId],
-    queryFn: () => audioService.getJob(audioJobId!),
-    enabled: !!audioJobId,
-    refetchInterval: (query) => {
-      const state = (query.state.data as any)?.data?.state || (query.state.data as any)?.state;
-      return state === 'completed' || state === 'failed' ? false : 1000;
-    },
-  });
-
-  useEffect(() => {
-    const payload: any = audioJobQuery.data;
-    const state = payload?.data?.state || payload?.state;
-    if (state === 'completed') {
-      queryClient.invalidateQueries({ queryKey: ['words'] });
-    }
-  }, [audioJobQuery.data, queryClient]);
 
   // Debounce search input
   useEffect(() => {
@@ -199,15 +129,29 @@ export default function WordsPage() {
     return params;
   }, [page, pageSize, debouncedSearch, selectedLevel, selectedStatus,publicationFilter]);
 
-  // Fetch data
-  const { data: response, isLoading, isError, refetch } = useQuery({
-    queryKey: ['words', queryParams],
-    queryFn: () => wordService.getAll(queryParams),
-  });
-
+  const {
+    list: { data: response, isLoading, isError, refetch },
+    toggleActive,
+    bulkActive,
+    bulkAudio,
+    audioJobId,
+    audioJob,
+    audioJobError,
+  } = useAdminWords(queryParams);
+  const togglingId = toggleActive.isPending ? toggleActive.variables.id : null;
+  const isBulking = bulkActive.isPending;
   const wordList: WordListItem[] = response?.data?.data || [];
-  const totalItems: number = response?.data?.total || 0;
-  const totalPages: number = Math.ceil(totalItems / pageSize) || 1;
+  const totalItems = response?.data?.total || 0;
+  const totalPages = Math.ceil(totalItems / pageSize) || 1;
+
+  const handleToggleActive = (id: string, currentActive: boolean) => {
+    toggleActive.mutate({ id, nextActive: !currentActive });
+  };
+  const handleBulkToggle = (nextActive: boolean) => {
+    if (selectedIds.length) {
+      bulkActive.mutate({ ids: selectedIds, nextActive }, { onSuccess: () => setSelectedIds([]) });
+    }
+  };
 
   // Handle select all
   const allCurrentSelected =
@@ -501,16 +445,16 @@ export default function WordsPage() {
 
             <button
               type="button"
-              disabled={bulkAudioMutation.isPending}
-              onClick={() => bulkAudioMutation.mutate('us')}
+              disabled={bulkAudio.isPending}
+              onClick={() => bulkAudio.mutate({ ids: selectedIds, accent: 'us' })}
               className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-[6px] transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
               <AudioLines className="w-3.5 h-3.5" /> US audio
             </button>
             <button
               type="button"
-              disabled={bulkAudioMutation.isPending}
-              onClick={() => bulkAudioMutation.mutate('uk')}
+              disabled={bulkAudio.isPending}
+              onClick={() => bulkAudio.mutate({ ids: selectedIds, accent: 'uk' })}
               className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-[6px] transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
               <AudioLines className="w-3.5 h-3.5" /> UK audio
@@ -528,8 +472,7 @@ export default function WordsPage() {
       )}
 
       {audioJobId && (() => {
-        const payload: any = audioJobQuery.data;
-        const job = payload?.data || payload;
+        const job = audioJob;
         const progress = job?.progress || {};
         const total = Number(progress.total || 0);
         const processed = Number(progress.processed || 0);

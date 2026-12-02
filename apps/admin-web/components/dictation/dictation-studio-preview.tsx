@@ -10,8 +10,7 @@ import {
 import { gradeDictation } from "@repo/shared-types/dictation-score";
 import { useParams } from "next/navigation";
 import type { PublicationPreview } from "@/services/publication.service";
-import apiClient from "@/lib/axios";
-import type { WordDetail } from "@/services/types";
+import { dictationService } from "@/services/dictation.service";
 
 export function DictationStudioPreview({ data }: { data: PublicationPreview }) {
   const { locale } = useParams<{ locale: string }>();
@@ -160,29 +159,12 @@ export function DictationStudioPreview({ data }: { data: PublicationPreview }) {
           player.current?.pause();
           setPlaying(false);
         }}
-        onPronounce={async (entry, accent) =>
-          (
-            await apiClient.get<{ data: { audio: string } }>(
-              "/learning/saved-words/pronunciation",
-              { params: { word: entry.word, accent } },
-            )
-          ).data.data.audio
+        onPronounce={(entry, accent) =>
+          dictationService.previewPronunciation(entry.word, accent)
         }
         onLookup={async (value) => {
           const word = value.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-          const found = (
-            await apiClient.get<{
-              data:
-                | (WordDetail & {
-                    sourceName?: string;
-                    sourceUrl?: string;
-                    ipaDerivedFrom?: string;
-                    licenseUrl?: string;
-                    translationSource?: string;
-                  })
-                | null;
-            }>("/learning/saved-words/lookup", { params: { word } })
-          ).data.data;
+          const found = await dictationService.lookupPreviewWord(word);
           return dictationDictionaryEntry(found, word);
         }}
         onPlay={() => {

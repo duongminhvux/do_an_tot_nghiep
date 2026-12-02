@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trophy, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { typingRushService } from "../service";
+import { meaningTypingService } from "../service";
 import type { GameState } from "../types";
 export function MeaningTypingResult({
   state,
@@ -28,14 +28,14 @@ export function MeaningTypingResult({
   const save = async () => {
     setSaveState("saving");
     try {
-      await typingRushService.save(state.score);
+      await meaningTypingService.save(state.score);
       setSaveState("saved");
     } catch {
       setSaveState("failed");
       return;
     }
     try {
-      setBest((await typingRushService.stats()).bestScore);
+      setBest((await meaningTypingService.stats()).bestScore);
     } catch {
       /* A stats outage must not turn a successful save into a retry. */
     }
