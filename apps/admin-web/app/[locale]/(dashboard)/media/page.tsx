@@ -35,6 +35,10 @@ import { LoadError } from "@/components/ui/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useListPagination } from "@/hooks/use-list-pagination";
+import { MediaArchiveToolbar } from "@/components/media/media-archive-toolbar";
+import { useAppSelector } from "@/redux/hooks";
+import { hasPermissions } from "@/lib/admin-permissions";
+import { archiveStorageKey, mediaArchiveService } from "@/services/media-archive.service";
 import { cn } from "@/lib/utils";
 
 type AssetType = "all" | "image" | "audio";
@@ -166,7 +170,9 @@ function AssetTile({ asset, selected, onSelect, en }: { asset: MediaReference; s
   );
 }
 
-function DetailsPanel({ asset, en, onClose }: { asset: MediaReference; en: boolean; onClose: () => void }) {
+function DetailsPanel({ asset, en, onClose, archiveSelection }: {
+  asset: MediaReference; en: boolean; onClose: () => void; archiveSelection?: ReactNode;
+}) {
   const { copied, copy } = useCopy();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -247,7 +253,8 @@ function DetailsPanel({ asset, en, onClose }: { asset: MediaReference; en: boole
           </ul>
         </div>
       </div>
-      <div className="border-t border-slate-200 p-3">
+      <div className="space-y-2 border-t border-slate-200 p-3">
+        {archiveSelection}
         <a href={asset.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700">
           <ExternalLink className="size-4" />
           {en ? "Open original" : "Mở file gốc"}
@@ -281,6 +288,10 @@ export default function MediaLibraryPage() {
   const [search, setSearch] = useState(query);
   const [assetSearch, setAssetSearch] = useState("");
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const admin = useAppSelector((state) => state.auth.user);
+  const canExport = hasPermissions(admin, "media_archive.export");
+  const canImport = hasPermissions(admin, "media_archive.import");
   const [openTree, setOpenTree] = useState<Record<string, boolean>>({ vocab: true });
   useEffect(() => setSearch(query), [query, category, kind]);
   useEffect(() => {
@@ -329,6 +340,24 @@ export default function MediaLibraryPage() {
   }, [assets, type, assetSearch]);
   const assetPage = useListPagination(visibleAssets, `${category}/${kind}/${id}/${type}/${assetSearch}`, 20);
   const selected = assets.find((asset) => asset.url === selectedUrl) ?? null;
+  const managedVisible = visibleAssets.flatMap((asset) => {
+    const key = archiveStorageKey(asset.url);
+    return key ? [key] : [];
+  });
+  const selectedKey = selected ? archiveStorageKey(selected.url) : null;
+  const archiveSelection = canExport && selectedKey ? (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={selectedKeys.includes(selectedKey)}
+        onChange={(event) => {
+          const checked = event.target.checked;
+          setSelectedKeys((keys) => checked ? [...keys, selectedKey] : keys.filter((key) => key !== selectedKey));
+        }} />
+      {en ? "Select for export" : "Chọn file để xuất"}
+    </label>
+  ) : undefined;
+  const filterKeys = category && (!id || detail.isSuccess) ? () => id
+    ? Promise.resolve([...new Set(managedVisible)])
+    : mediaArchiveService.filterKeys(category, kind, query, type) : undefined;
   const fetching = id ? detail.isFetching : list.isFetching;
   const title = en ? "Media library" : "Thư viện media";
   const kindLabel = category === "vocab" ? vocabKinds.find((k) => k.kind === kind)?.[en ? "en" : "vi"] : null;
@@ -360,6 +389,8 @@ export default function MediaLibraryPage() {
             </span>
           ))}
         </nav>
+        <MediaArchiveToolbar key={admin?._id} ownerId={admin?._id} en={en} canExport={canExport} canImport={canImport} selectedKeys={selectedKeys}
+          filterKeys={filterKeys} filteredCount={id && detail.isSuccess ? new Set(managedVisible).size : undefined} />
 
         {category && (
           <div className="relative w-full sm:w-64">
@@ -608,11 +639,11 @@ export default function MediaLibraryPage() {
         {/* Details panel: docked on wide screens, sheet below xl */}
         {selected && (
           <aside aria-label={en ? "Asset details" : "Chi tiết file"} className="relative hidden w-80 shrink-0 overflow-hidden border-l border-slate-200 bg-white xl:block">
-            <DetailsPanel asset={selected} en={en} onClose={() => setSelectedUrl(null)} />
+            <DetailsPanel asset={selected} en={en} onClose={() => setSelectedUrl(null)} archiveSelection={archiveSelection} />
           </aside>
         )}
       </div>
-      <SmallScreenDetails selected={selected} en={en} onClose={() => setSelectedUrl(null)} />
+      <SmallScreenDetails selected={selected} en={en} onClose={() => setSelectedUrl(null)} archiveSelection={archiveSelection} />
     </main>
   );
 }
@@ -620,7 +651,9 @@ export default function MediaLibraryPage() {
 /* ───────────────────────── Pieces ───────────────────────── */
 
 /** Below the xl breakpoint the details panel opens as a sheet instead of a docked column. */
-function SmallScreenDetails({ selected, en, onClose }: { selected: MediaReference | null; en: boolean; onClose: () => void }) {
+function SmallScreenDetails({ selected, en, onClose, archiveSelection }: {
+  selected: MediaReference | null; en: boolean; onClose: () => void; archiveSelection?: ReactNode;
+}) {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1279px)");
@@ -634,7 +667,7 @@ function SmallScreenDetails({ selected, en, onClose }: { selected: MediaReferenc
       <SheetContent side="right" className="w-[22rem] max-w-[92vw] p-0 [&>button]:hidden">
         <SheetTitle className="sr-only">{en ? "Asset details" : "Chi tiết file"}</SheetTitle>
         <SheetDescription className="sr-only">{selected ? fileName(selected.url) : ""}</SheetDescription>
-        {selected && <DetailsPanel asset={selected} en={en} onClose={onClose} />}
+        {selected && <DetailsPanel asset={selected} en={en} onClose={onClose} archiveSelection={archiveSelection} />}
       </SheetContent>
     </Sheet>
   );

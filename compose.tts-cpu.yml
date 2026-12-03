@@ -1,0 +1,8 @@
+services:
+  tts-service:
+    image: ${COMPOSE_PROJECT_NAME:-vocalearn-postgres}-tts-service:cpu
+    build:
+      args:
+        TORCH_VARIANT: cpu
+    environment:
+      KOKORO_DEVICE: cpu

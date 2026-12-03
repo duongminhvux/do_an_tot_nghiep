@@ -3,6 +3,14 @@ import { apiPayload } from '@/lib/api-payload';
 
 export type AudioAccent = 'us' | 'uk' | 'both';
 
+export interface InfrastructureServiceHealth {
+  name: string;
+  state: string;
+  status?: number;
+  device?: 'cpu' | 'cuda';
+  gpuName?: string;
+}
+
 export interface VocabularyAudioJob {
   state: 'waiting' | 'active' | 'completed' | 'failed';
   progress?: { total?: number; processed?: number; succeeded?: number; failed?: number };
@@ -22,9 +30,9 @@ export interface AudioJobStatus {
 }
 
 export const audioService = {
-  getServiceHealth: async (): Promise<{ checkedAt: string; services: {name:string; state:string; status?:number}[] }> => {
+  getServiceHealth: async (): Promise<{ checkedAt: string; services: InfrastructureServiceHealth[] }> => {
     const response = await apiClient.get('/admin/infrastructure/services');
-    const result=apiPayload<{checkedAt:string;services:{name:string;state:string;status?:number}[]}>(response.data);
+    const result=apiPayload<{checkedAt:string;services:InfrastructureServiceHealth[]}>(response.data);
     if(!Array.isArray(result?.services))throw new Error('Invalid service health response');
     return result;
   },

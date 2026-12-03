@@ -12,20 +12,21 @@ import { useParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { examService } from "@/services/assessment.service";
 
-export function ExamAttemptsTab() {
+export function ExamAttemptsTab({ all = false }: { all?: boolean }) {
   const { t } = useTranslation("assessment");
   const { id, locale } = useParams<{ id: string; locale: string }>();
-  const pagination = useRemotePagination(id);
+  const examId = all ? undefined : id;
+  const pagination = useRemotePagination(examId ?? "all");
   const [selectedAttempt, setSelectedAttempt] = useState<string | null>(null);
   const { data, isLoading, isError, isFetching, isPlaceholderData } = useQuery({
-    queryKey: ["admin-exam-attempts", id, pagination.page, pagination.pageSize],
+    queryKey: ["admin-exam-attempts", examId, pagination.page, pagination.pageSize],
     queryFn: () =>
-      examService.getAttempts(id, {
+      examService.getAttempts(examId, {
         page: pagination.page,
         limit: pagination.pageSize,
       }),
     placeholderData: keepPreviousData,
-    enabled: Boolean(id),
+    enabled: all || Boolean(examId),
     refetchInterval: 30000,
   });
   const result = data?.data;
@@ -67,6 +68,7 @@ export function ExamAttemptsTab() {
               <tr>
                 {[
                   "attemptLearner",
+                  ...(all ? ["attemptExam"] : []),
                   "attemptModeParts",
                   "attemptStatus",
                   "attemptResult",
@@ -106,6 +108,11 @@ export function ExamAttemptsTab() {
                         name={user?.username || user?.email}
                       />
                     </td>
+                    {all && (
+                      <td className="px-3 py-4">
+                        {typeof attempt.examId === "object" ? attempt.examId?.name || "TOEIC" : "TOEIC"}
+                      </td>
+                    )}
                     <td className="px-3 py-4">
                       <p>{attempt.mode || "—"}</p>
                       <p className="mt-1 text-slate-400">

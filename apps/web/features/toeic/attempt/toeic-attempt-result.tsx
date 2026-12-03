@@ -197,7 +197,7 @@ export function ToeicAttemptResult() {
     | string
     | { _id?: string; name?: string }
     | null;
-  const examId =
+  const examId = attempt?.generatedVariant ? "" :
     typeof examRef === "object" && examRef ? (examRef._id ?? "") : examRef ?? "";
   const examNameFromAttempt =
     typeof examRef === "object" && examRef ? examRef.name : undefined;

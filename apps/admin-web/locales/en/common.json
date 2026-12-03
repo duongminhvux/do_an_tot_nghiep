@@ -373,6 +373,10 @@
       "hint": "Each tile is one part of the system. \"Healthy\" means it is responding normally.",
       "empty": "No service health data yet."
     },
+    "compute": {
+      "title": "Audio compute devices",
+      "unknown": "Unknown"
+    },
     "services": {
       "identity": "Accounts & sign-in",
       "content": "Learning content",

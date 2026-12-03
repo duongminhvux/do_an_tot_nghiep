@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { audioService } from '@/services/audio.service';
+import { audioService, type InfrastructureServiceHealth } from '@/services/audio.service';
 import { useTranslation } from 'react-i18next';
 
 type Config = { maxWorkers: number; backlogThreshold: number; note: string };
@@ -13,7 +13,7 @@ const DEFAULT_NOTE_PREFIX = 'Worker count is provisioned by Docker/operations';
 export default function InfrastructurePage() {
   const { t } = useTranslation('common');
   const [config, setConfig] = useState<Config | null>(null);
-  const [services, setServices] = useState<{ name: string; state: string }[]>([]);
+  const [services, setServices] = useState<InfrastructureServiceHealth[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -94,6 +94,28 @@ export default function InfrastructurePage() {
             <p className="mt-1 text-xs text-slate-500">{t(`infrastructure.metrics.${key}Hint`)}</p>
           </div>
         ))}
+      </section>
+
+      <section className="space-y-2 rounded-xl border bg-white p-5">
+        <h2 className="text-lg font-semibold">{t('infrastructure.compute.title')}</h2>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          {(['tts', 'asr'] as const).map(name => {
+            const service = services.find(item => item.name === name);
+            const pending = refreshing && !service;
+            return (
+              <div key={name} className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
+                <dt className="font-medium">{serviceLabel(name)}</dt>
+                <dd className="text-right text-slate-600">
+                  {service?.device?.toUpperCase() ??
+                    (pending ? t('infrastructure.loading') : service && service.state !== 'healthy'
+                      ? stateLabel(service.state)
+                      : t('infrastructure.compute.unknown'))}
+                  {service?.gpuName && <span className="block text-xs">{service.gpuName}</span>}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
       </section>
 
       <section className="space-y-4 rounded-xl border bg-white p-5">

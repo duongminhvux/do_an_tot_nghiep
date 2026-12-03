@@ -6,6 +6,17 @@
     "desc": "Exam system categorized by proficiency level and skill, designed to closely mirror the real exam format.",
     "btn_guide": "View Guide"
   },
+  "generated": {
+    "button": "Take a TOEIC test",
+    "description": "Questions are selected at random with no duplicates in a test. Both formats have six Part 1 questions.",
+    "mock": "Mock test",
+    "mock_details": "100 questions · 60 minutes",
+    "full": "Full test",
+    "full_details": "200 questions · 120 minutes",
+    "creating": "Preparing your test…",
+    "insufficient": "There are not enough published questions for this format.",
+    "error": "Could not create the test. Try again."
+  },
   "groups": {
     "title": "Exam Categories",
     "desc": "Choose a practice test group that fits your learning goals.",

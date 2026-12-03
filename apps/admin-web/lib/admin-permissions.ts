@@ -26,6 +26,7 @@ const pagePolicies: Array<[RegExp, string[], boolean?]> = [
   [/^\/assessment\/create\/ai(?:\/|$)/, ["toeic.create", "ai_import.create"]],
   [/^\/assessment\/create(?:\/|$)/, ["toeic.create"]],
   [/^\/assessment\/ai-learning(?:\/|$)/, ["ai_import.learning.read"]],
+  [/^\/assessment\/history(?:\/|$)/, ["toeic.attempts.read"]],
   [/^\/assessment\/[^/]+\/questions\/import(?:\/|$)/, ["toeic.import"]],
   [/^\/assessment\/[^/]+\/questions\/create(?:\/|$)/, ["toeic.create"]],
   [/^\/assessment\/[^/]+\/settings(?:\/|$)/, ["toeic.read", "toeic.update"]],

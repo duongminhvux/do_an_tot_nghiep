@@ -1,4 +1,5 @@
 {
+  "attemptHistory": "Attempt history",
   "title": "TOEIC Exam Management",
   "subtitle": "Manage all TOEIC exams, including Practice, Full Test, duration, status, and display order.",
   "createExam": "Create New Exam",
@@ -254,6 +255,7 @@
     "loadingAttempts": "Loading attempt history…",
     "attemptsError": "Unable to load attempt history. Please try again.",
     "attemptLearner": "Learner",
+    "attemptExam": "Exam",
     "attemptModeParts": "Mode / Parts",
     "attemptStatus": "Status",
     "attemptResult": "Result",

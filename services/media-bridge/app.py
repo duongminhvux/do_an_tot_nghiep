@@ -10,6 +10,8 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from archive_routes import archive_routes
+from archive_store import ArchiveStore
 
 app = FastAPI(title="internal-media-bridge", docs_url=None, redoc_url=None)
 ENDPOINT = os.getenv('S3_ENDPOINT', 'http://objectstore:9000')
@@ -39,6 +41,9 @@ def verify(request: Request):
     import hmac
     if not hmac.compare_digest(request.headers.get('x-internal-token',''), TOKEN):
         raise HTTPException(status_code=403, detail='Forbidden')
+
+archive_store = ArchiveStore(s3, BUCKET)
+app.include_router(archive_routes(archive_store, verify))
 
 def validate_key(key: str):
     if not key or len(key) > 1024 or any(segment in ('.', '..', '') for segment in key.split('/')):

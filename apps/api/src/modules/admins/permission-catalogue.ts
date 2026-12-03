@@ -133,6 +133,14 @@ export const PERMISSION_CATALOGUE = [
     "description": "Use admin media library together with domain.read"
   },
   {
+    "code": "media_archive.export",
+    "description": "Export managed media and access own export jobs"
+  },
+  {
+    "code": "media_archive.import",
+    "description": "Validate and restore managed media from archives"
+  },
+  {
     "code": "media.upload",
     "description": "Upload a standalone managed media object"
   },

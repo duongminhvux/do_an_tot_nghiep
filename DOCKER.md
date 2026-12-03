@@ -103,8 +103,10 @@ có dấu câu vẫn dùng được với trình nhập SRT/VTT, còn ASR và c�
 Qwen cần chế độ full. Build TTS/ASR CPU và CUDA có tag riêng. Dùng `--no-build`
 khi image của chế độ đã chọn đã có sẵn.
 
-Nếu chạy trực tiếp `docker compose up -d --build`, Compose dùng cấu hình CPU gọn.
-Chế độ hạ tầng cho backend chạy trên máy vẫn dùng `pnpm dev:infra`.
+Để chạy trực tiếp, đặt `KOKORO_DEVICE=cpu` hoặc `KOKORO_DEVICE=cuda` trong `.env` rồi chạy
+`docker compose up -d --build`. Compose chọn đúng image Torch và cấp GPU NVIDIA cho cấu hình CUDA.
+`TORCH_CUDA_VARIANT` mặc định là `cu126`. ASR và AI vẫn theo profile Compose của chúng.
+Chế độ hạ tầng cho backend chạy trên máy dùng `compose.infra.yml` với cùng cách chọn TTS.
 
 ### CUDA trong chế độ full
 
@@ -143,11 +145,11 @@ node scripts/docker-up.mjs --cuda --dry-run
 node scripts/docker-up.mjs --cuda --check
 ```
 
-Nếu muốn dùng Docker Compose trực tiếp, thêm override tương ứng (bỏ file của service
-không cần CUDA). Các override này bật CUDA rõ ràng, không tự đọc device để chọn file:
+Nếu cần chạy cả ASR CUDA và AI bằng Docker Compose trực tiếp, bật các profile và thêm
+override ASR. TTS vẫn lấy `KOKORO_DEVICE` từ `.env`.
 
 ```powershell
-docker compose --profile asr --profile ai -f docker-compose.yml -f compose.asr-cuda.yml -f compose.tts-cuda.yml up -d --build
+docker compose --profile asr --profile ai -f docker-compose.yml -f compose.asr-cuda.yml up -d --build
 ```
 
 ### Gán tên miền

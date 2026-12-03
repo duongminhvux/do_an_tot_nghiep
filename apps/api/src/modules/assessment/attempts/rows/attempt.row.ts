@@ -1,15 +1,17 @@
 import type { SqlRow } from '../../../../postgres/row.js';
 import type { RawSectionResult,SnapshotQuestion } from '../attempt.types.js';
 import { ExamMode,ToeicAttemptStatus } from '../attempt.types.js';
+import type { GeneratedToeicVariant } from '../generated-toeic.js';
 export type AttemptRow = SqlRow<Attempt>;
 export interface Attempt {
     examPublicationRevision?: number;
     userId: string;
-    examId: string;
+    examId: string | null;
+    generatedVariant?: GeneratedToeicVariant | null;
     examSnapshot?: {
         _id: string;
         name: string;
-        slug: string;
+        slug?: string;
     };
     mode: ExamMode;
     selectedParts: number[];

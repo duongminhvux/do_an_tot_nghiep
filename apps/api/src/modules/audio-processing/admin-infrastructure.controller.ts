@@ -27,7 +27,21 @@ export class AdminInfrastructureController {
         if (url.startsWith('undefined/')) return { name, state: 'not-configured' };
         try {
           const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
-          return { name, state: response.ok ? 'healthy' : 'unhealthy', status: response.status };
+          const health = { name, state: response.ok ? 'healthy' : 'unhealthy', status: response.status };
+          if (!response.ok || (name !== 'tts' && name !== 'asr')) return health;
+
+          const body = await response.json().catch(() => null) as {
+            device?: unknown;
+            gpuName?: unknown;
+            ready?: unknown;
+          } | null;
+          const device = body?.device === 'cpu' || body?.device === 'cuda' ? body.device : undefined;
+          return {
+            ...health,
+            state: body?.ready === false ? 'unhealthy' : health.state,
+            device,
+            gpuName: device === 'cuda' && typeof body?.gpuName === 'string' ? body.gpuName : undefined,
+          };
         } catch {
           return { name, state: 'unreachable' };
         }

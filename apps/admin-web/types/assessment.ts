@@ -76,7 +76,7 @@ export interface RawAttemptResult {
 export interface ExamAttemptItem {
   _id: string;
   userId: string | { _id: string; username?: string; email?: string } | null;
-  examId: string | { _id: string; name: string; slug: string } | null;
+  examId: string | { _id: string; name: string; slug?: string } | null;
   mode?: "TEST" | "PRACTICE";
   status: "IN_PROGRESS" | "FINISHED" | "COMPLETED" | "ABANDONED";
   selectedParts?: number[];

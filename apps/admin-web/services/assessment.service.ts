@@ -41,7 +41,7 @@ export const examService = {
     return response.data.data;
   },
   getAttempts: async (
-    examId: string,
+    examId: string | undefined,
     params?: {
       page?: number;
       limit?: number;
@@ -52,7 +52,7 @@ export const examService = {
   ) => {
     return (
       await apiClient.get<ApiResponse<ExamAttemptList>>(
-        `/admin/exams/${examId}/attempts`,
+        examId ? `/admin/exams/${examId}/attempts` : "/admin/attempts",
         { params },
       )
     ).data;

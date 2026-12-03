@@ -3,6 +3,7 @@ import apiClient from "@/lib/axios";
 import type { RawToeicResult } from "./toeic.service";
 
 export type ExamMode = "TEST" | "PRACTICE";
+export type GeneratedToeicVariant = "FULL" | "MOCK";
 export interface AudioIdentity {
   questionId: string;
   passageId?: string;
@@ -44,6 +45,7 @@ export interface AttemptQuestion {
 export interface ToeicAttempt {
   _id: string;
   examId: string;
+  generatedVariant?: GeneratedToeicVariant | null;
   mode: ExamMode;
   selectedParts: number[];
   status: "IN_PROGRESS" | "FINISHED" | "ABANDONED";
@@ -122,6 +124,11 @@ export const toeicAttemptService = {
         mode,
         selectedParts,
       })
+    ).data.data;
+  },
+  async createGenerated(variant: GeneratedToeicVariant) {
+    return (
+      await apiClient.post<{ data: { _id: string } }>("/attempts/generated", { variant })
     ).data.data;
   },
   async get(id: string) {

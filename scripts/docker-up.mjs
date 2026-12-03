@@ -16,6 +16,8 @@ export function buildPlan(env, { infra = false, cuda = false, ai = false, mode, 
     throw new Error('CPU mode starts TTS on CPU with ASR and local AI disabled. Use --mode full for those services.');
   }
   const files = [composeFile || (infra ? 'compose.infra.yml' : 'docker-compose.yml')];
+  const nativeTts = ['docker-compose.yml', 'compose.infra.yml']
+    .some(file => resolve(root, file) === resolve(root, files[0]));
   const profiles = [];
   if (!infra && mode !== 'cpu') profiles.push('asr');
   if (mode === 'full' || ai) profiles.push('ai');
@@ -23,15 +25,17 @@ export function buildPlan(env, { infra = false, cuda = false, ai = false, mode, 
   if (tunnel) profiles.push('tunnel');
   const gpuServices = [];
   let hasCudaDevice = false;
+  let ttsDevice = 'cpu';
   for (const [service, key, override] of [
     ['asr-service', 'ASR_DEVICE', 'compose.asr-cuda.yml'],
     ['tts-service', 'KOKORO_DEVICE', 'compose.tts-cuda.yml'],
   ]) {
     const device = mode === 'cpu' ? 'cpu' : (env[key] || 'cpu').trim().toLowerCase();
     if (!['cpu', 'cuda'].includes(device)) throw new Error(`${key} must be cpu or cuda`);
+    if (key === 'KOKORO_DEVICE') ttsDevice = device;
     if (device === 'cuda') {
       hasCudaDevice = true;
-      files.push(override);
+      if (key !== 'KOKORO_DEVICE' || !nativeTts) files.push(override);
       if (!services.length || services.includes(service) || (service === 'asr-service' && services.includes('asr-job-runner'))) {
         gpuServices.push(service);
       }
@@ -44,7 +48,7 @@ export function buildPlan(env, { infra = false, cuda = false, ai = false, mode, 
     throw new Error('TORCH_CUDA_VARIANT must use a CUDA wheel variant, for example cu126');
   }
   const compose = ['compose', ...profiles.flatMap(profile => ['--profile', profile]), ...files.flatMap(file => ['-f', file])];
-  return { files, profiles, gpuServices, compose, up: [...compose, 'up', '-d', '--build', ...services] };
+  return { files, profiles, gpuServices, ttsDevice, compose, up: [...compose, 'up', '-d', '--build', ...services] };
 }
 
 export function main(args = process.argv.slice(2)) {
@@ -123,7 +127,7 @@ export function main(args = process.argv.slice(2)) {
   console.log(`[docker-up] Plan: ${displayedPlan.join(' ')}`);
   if (flags.has('--dry-run')) return;
   const composeTool = detectCompose();
-  const dockerEnv = { ...process.env };
+  const dockerEnv = { ...process.env, KOKORO_DEVICE: plan.ttsDevice };
   // Explicit modes must not inherit unrelated profiles from the shell or .env.
   if (mode) dockerEnv.COMPOSE_PROFILES = '';
   const run = (command, capture = false, executable = 'docker') => {
@@ -187,6 +191,17 @@ export function main(args = process.argv.slice(2)) {
     if (stop.length) run([...allProfiles, 'stop', ...stop], false, composeTool.command);
   }
   run([...compose, 'up', '-d', '--no-build', '--wait', '--wait-timeout', '600', ...services], false, composeTool.command);
+  if (plan.gpuServices.includes('tts-service')) {
+    const probe = [
+      'import json, urllib.request',
+      'with urllib.request.urlopen("http://127.0.0.1:8001/health", timeout=5) as response:',
+      '    health = json.load(response)',
+      'if not (health.get("ready") and health.get("device") == "cuda" and health.get("cudaAvailable")):',
+      '    raise SystemExit("Kokoro is not ready on CUDA. Check the tts-service logs.")',
+      'print("[docker-up] TTS ready on CUDA: " + (health.get("gpuName") or "NVIDIA GPU"))',
+    ].join('\n');
+    run([...compose, 'exec', '-T', 'tts-service', 'python', '-c', probe], false, composeTool.command);
+  }
   if (flags.has('--pull-models')) {
     const pdf = config.services['pdf-ai']?.environment;
     const captions = config.services['youtube-captions']?.environment;

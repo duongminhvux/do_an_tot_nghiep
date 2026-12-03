@@ -1,4 +1,5 @@
 {
+  "attemptHistory": "Lịch sử thi",
   "title": "Quản lý đề thi TOEIC",
   "subtitle": "Quản lý tất cả các đề thi TOEIC, bao gồm Practice, Full Test, thời gian, trạng thái và thứ tự hiển thị.",
   "createExam": "Tạo đề thi mới",
@@ -254,6 +255,7 @@
     "loadingAttempts": "Đang tải lịch sử làm bài…",
     "attemptsError": "Không tải được lịch sử làm bài. Vui lòng thử lại.",
     "attemptLearner": "Người học",
+    "attemptExam": "Đề thi",
     "attemptModeParts": "Chế độ / Part",
     "attemptStatus": "Trạng thái",
     "attemptResult": "Kết quả",

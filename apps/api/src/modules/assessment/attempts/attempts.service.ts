@@ -13,8 +13,8 @@ import { toeicAttemptXp } from '@repo/shared-types/learning-xp';
 import { toeicOutcomes } from '@repo/shared-types/mistakes';
 import { LearningActivityClient } from '../../../common/clients/learning-activity-client.js';
 import { DomainOutboxService } from '../../../common/events/domain-outbox.service.js';
-import { createConnection,InjectPgConnection,type PgConnection } from '../../../postgres/connection.js';
-import { isUuid } from '../../../postgres/ids.js';
+import { createConnection,InjectPgConnection,withPgTransaction,type PgConnection } from '../../../postgres/connection.js';
+import { isUuid,newId } from '../../../postgres/ids.js';
 import { SqlRecords } from '../../../postgres/records.js';
 import { rows,sql,type Sql } from '../../../postgres/sql.js';
 import type { LearningActivityWriter } from '../../learning-activity/learning-activity.service.js';
@@ -47,6 +47,7 @@ SaveAnswerDto,
 UpdateAttemptDto
 } from './dto/update-attempt.dto.js';
 import { Attempt } from './rows/attempt.row.js';
+import { GENERATED_TOEIC, generatedToeicCandidates, selectGeneratedToeic, type GeneratedToeicVariant } from './generated-toeic.js';
 import {
 activeSeconds,
 isPaused,
@@ -281,16 +282,101 @@ constructor(
     const questions = await this.questions.select(sql`("exam_id" = ${exam._id}) AND ("is_active" IS DISTINCT FROM ${false}) AND ("part"=ANY(${dto.selectedParts}::double precision[]))`, sql`ORDER BY "part" ASC NULLS FIRST,"order" ASC NULLS FIRST,"source_order" ASC NULLS FIRST,"id" ASC NULLS FIRST`);
     if (dto.selectedParts.some((p) => !questions.some((q) => q.part === p)))
       throw new BadRequestException('Part is not available in this exam');
+    const questionSnapshot = await this.snapshotQuestions(questions);
+    const partCounts=new Map<number,number>();
+    for(const question of questions)partCounts.set(question.part,(partCounts.get(question.part)||0)+1);
+    const timeLimitSeconds=examTimeLimitSeconds(dto.mode,[...partCounts].map(([part,totalQuestions])=>({part,totalQuestions})),dto.selectedParts,exam);
+    const startedAt = new Date();
+    let attempt;
+    try { attempt = await this.attempts.insert({
+      examPublicationRevision:exam.publicationRevision,
+      userId: this.uuid(userId),
+      examId: exam._id,
+      examSnapshot: { _id: String(exam._id), name: exam.name, slug: exam.slug },
+      mode: dto.mode,
+      selectedParts: [...dto.selectedParts].sort((a, b) => a - b),
+      questionSnapshot,
+      status: ToeicAttemptStatus.IN_PROGRESS,
+      startedAt,
+      ...runningClock({ startedAt, activeSeconds: 0 }, startedAt),
+      timeLimitSeconds,
+      expiresAt: timeLimitSeconds
+        ? new Date(startedAt.getTime() + timeLimitSeconds * 1000)
+        : undefined,
+      totalQuestions: questions.length });
+    } catch(error) {
+      if((error as Error).message?.includes('Exam publication changed'))throw new ConflictException('Exam content changed; choose a published exam and try again');
+      throw error;
+    }
+    return { _id: String(attempt._id) };
+  }
+
+  async createGenerated(userId: string, variant: GeneratedToeicVariant) {
+    const user = this.uuid(userId);
+    const configuration = GENERATED_TOEIC[variant];
+    const openFilter = sql`user_id=${user}::uuid AND generated_variant=${variant} AND status='IN_PROGRESS'`;
+    const existing = await this.attempts.one(openFilter);
+    if (existing) {
+      if (!this.expired(existing)) return { _id: String(existing._id) };
+      await this.grade(existing);
+    }
+
+    try {
+      return await withPgTransaction(this.nativeDb, async (db) => {
+        await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        const candidates = await generatedToeicCandidates(db);
+        const { questions, missingParts } = selectGeneratedToeic(candidates, variant);
+        if (missingParts.length) {
+          throw new ConflictException({
+            message: 'Not enough published TOEIC questions',
+            error: 'TOEIC_POOL_INSUFFICIENT',
+            missingParts,
+          });
+        }
+        const attempts = new SqlRecords<SqlRow<Attempt>>(db, 'attempts');
+        const id = newId();
+        const startedAt = new Date();
+        const timeLimitSeconds = configuration.minutes * 60;
+        const attempt = await attempts.insert({
+          _id: id,
+          userId: user,
+          examId: null,
+          examSnapshot: { _id: id, name: configuration.title },
+          generatedVariant: variant,
+          mode: ExamMode.TEST,
+          selectedParts: configuration.counts.map((_, index) => index + 1),
+          questionSnapshot: await this.snapshotQuestions(questions, db),
+          totalQuestions: questions.length,
+          status: ToeicAttemptStatus.IN_PROGRESS,
+          startedAt,
+          ...runningClock({ startedAt, activeSeconds: 0 }, startedAt),
+          timeLimitSeconds,
+          expiresAt: new Date(startedAt.getTime() + timeLimitSeconds * 1000),
+        });
+        return { _id: String(attempt._id) };
+      });
+    } catch (error) {
+      const databaseError = error as { code?: string; constraint?: string };
+      if (databaseError.constraint === 'attempts_open_generated_variant_idx' || databaseError.code === '40001') {
+        const pending = await this.attempts.one(openFilter);
+        if (pending) return { _id: String(pending._id) };
+      }
+      throw error;
+    }
+  }
+
+  private async snapshotQuestions(questions: SqlRow<Question>[], db = this.nativeDb): Promise<SnapshotQuestion[]> {
     const groupIds = questions.flatMap((q) =>
       q.passageGroupId ? [q.passageGroupId] : [],
     );
-    const passages = await this.passages.select(sql`("passage_group_id"=ANY(${groupIds}::uuid[]))`, sql`ORDER BY "order" ASC NULLS FIRST,"id" ASC NULLS FIRST`);
+    const passages = await new SqlRecords<SqlRow<Passage>>(db, 'passages')
+      .select(sql`("passage_group_id"=ANY(${groupIds}::uuid[]))`, sql`ORDER BY "order" ASC NULLS FIRST,"id" ASC NULLS FIRST`);
     const transcript = (meta: any) =>
       meta?.segments
         ?.map((s: any) => s.text)
         .filter(Boolean)
         .join('\n') || '';
-    const questionSnapshot: SnapshotQuestion[] = questions.map((q) => {
+    return questions.map((q) => {
       const group = passages.filter(
         (p) => String(p.passageGroupId) === String(q.passageGroupId),
       );
@@ -319,32 +405,6 @@ constructor(
           .filter(Boolean)
           .join('\n') };
     });
-    const partCounts=new Map<number,number>();
-    for(const question of questions)partCounts.set(question.part,(partCounts.get(question.part)||0)+1);
-    const timeLimitSeconds=examTimeLimitSeconds(dto.mode,[...partCounts].map(([part,totalQuestions])=>({part,totalQuestions})),dto.selectedParts,exam);
-    const startedAt = new Date();
-    let attempt;
-    try { attempt = await this.attempts.insert({
-      examPublicationRevision:exam.publicationRevision,
-      userId: this.uuid(userId),
-      examId: exam._id,
-      examSnapshot: { _id: String(exam._id), name: exam.name, slug: exam.slug },
-      mode: dto.mode,
-      selectedParts: [...dto.selectedParts].sort((a, b) => a - b),
-      questionSnapshot,
-      status: ToeicAttemptStatus.IN_PROGRESS,
-      startedAt,
-      ...runningClock({ startedAt, activeSeconds: 0 }, startedAt),
-      timeLimitSeconds,
-      expiresAt: timeLimitSeconds
-        ? new Date(startedAt.getTime() + timeLimitSeconds * 1000)
-        : undefined,
-      totalQuestions: questions.length });
-    } catch(error) {
-      if((error as Error).message?.includes('Exam publication changed'))throw new ConflictException('Exam content changed; choose a published exam and try again');
-      throw error;
-    }
-    return { _id: String(attempt._id) };
   }
 
   private async listFilter(
@@ -468,7 +528,7 @@ constructor(
       rows.map((row) => ({
         date: dayOf.format(new Date(row.createdAt)),
         score: estimateToeicScore(row.listeningResult, row.readingResult),
-        fullTest: row.selectedParts?.length === 7 }));
+        fullTest: row.selectedParts?.length === 7 && row.generatedVariant !== 'MOCK' }));
     const average = (values: number[]) =>
       values.length
         ? Math.round(values.reduce((a, b) => a + b, 0) / values.length)
@@ -586,7 +646,7 @@ constructor(
       await this.grade(attempt);
       attempt = await this.owned(userId, id);
     }
-    const listening = attempt.questionSnapshot.filter((q) => q.part <= 4);
+    const listening = attempt.generatedVariant ? [] : attempt.questionSnapshot.filter((q) => q.part <= 4);
     // Audio can be uploaded/generated after an attempt starts, or replaced at a
     // new URL. Refresh only media; prompts, answer keys and grading stay frozen.
     const questions = listening.length
@@ -621,7 +681,7 @@ constructor(
           const { correct: _correct, ...feedback } = answerFeedback(q, answer);
           Object.assign(result, feedback);
         }
-        if (q.part > 4) return result;
+        if (q.part > 4 || attempt.generatedVariant) return result;
         const sourceQuestion = sourceQuestions.get(q._id);
         result.audioUrl = sourceQuestion?.audioUrl || q.audioUrl;
         const groupId =

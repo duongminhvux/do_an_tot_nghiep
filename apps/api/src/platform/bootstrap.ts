@@ -53,6 +53,7 @@ export async function bootstrapService(role:OwnedService,modules:Type<unknown>[]
         if(response.status===404)return res.status(404).end();
         if(!response.ok)return res.status(502).end('Media unavailable');
         res.status(response.status);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         for(const h of ['content-type','content-length','content-range','accept-ranges','cache-control']){
           const v=response.headers.get(h);if(v)res.setHeader(h,v);
         }

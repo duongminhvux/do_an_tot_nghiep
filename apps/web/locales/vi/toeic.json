@@ -6,6 +6,17 @@
     "desc": "Hệ thống đề thi được phân loại theo trình độ và kỹ năng, được thiết kế bám sát cấu trúc đề thi thật.",
     "btn_guide": "Xem hướng dẫn"
   },
+  "generated": {
+    "button": "Thi TOEIC",
+    "description": "Hệ thống chọn câu hỏi ngẫu nhiên, không lặp trong cùng bài. Cả hai chế độ đều có 6 câu Part 1.",
+    "mock": "Thi thử",
+    "mock_details": "100 câu · 60 phút",
+    "full": "Thi full",
+    "full_details": "200 câu · 120 phút",
+    "creating": "Đang chuẩn bị đề thi…",
+    "insufficient": "Ngân hàng đã xuất bản chưa đủ câu hỏi cho chế độ này.",
+    "error": "Chưa tạo được đề thi. Hãy thử lại."
+  },
   "groups": {
     "title": "Các nhóm đề thi",
     "desc": "Chọn nhóm đề phù hợp với mục tiêu học tập của bạn.",

@@ -9,15 +9,15 @@ const root = resolve(import.meta.dirname, '..');
 const compose = detectCompose();
 for (const base of ['docker-compose.yml', 'compose.infra.yml']) {
   for (const [name, overrides, cudaServices] of [
-    ['CPU despite CUDA env', [], []],
+    ['CPU devices', [], []],
     ['ASR CUDA', ['compose.asr-cuda.yml'], ['asr-service']],
-    ['TTS CUDA', ['compose.tts-cuda.yml'], ['tts-service']],
-    ['both CUDA', ['compose.asr-cuda.yml', 'compose.tts-cuda.yml'], ['asr-service', 'tts-service']],
+    ['TTS CUDA from the environment', [], ['tts-service']],
+    ['both CUDA', ['compose.asr-cuda.yml'], ['asr-service', 'tts-service']],
   ]) {
     test(`${base}: ${name}`, () => {
       const result = spawnSync(compose.command, [...compose.prefix, '--profile', 'asr', ...[base, ...overrides].flatMap(file => ['-f', file]), 'config', '--format', 'json'], {
         cwd: root,
-        env: { ...process.env, COMPOSE_PROFILES: '', ASR_DEVICE: 'cuda', KOKORO_DEVICE: 'cuda', ASR_COMPUTE_TYPE: 'float16', TORCH_CUDA_VARIANT: 'cu126' },
+        env: { ...process.env, COMPOSE_PROFILES: '', ASR_DEVICE: 'cuda', KOKORO_DEVICE: cudaServices.includes('tts-service') ? 'cuda' : 'cpu', ASR_COMPUTE_TYPE: 'float16', TORCH_CUDA_VARIANT: 'cu126' },
         encoding: 'utf8',
       });
       // Do not print the resolved Compose document: it contains application secrets.
@@ -45,7 +45,7 @@ for (const mode of ['cpu', 'full']) {
   test(`${mode} mode supports domain ingress and keeps Redis and RabbitMQ`, () => {
     const plan = buildPlan({ KOKORO_DEVICE: 'cuda', ASR_DEVICE: 'cuda' }, { mode, domain: true });
     const result = spawnSync(compose.command, [...compose.prefix, ...plan.compose.slice(1), 'config', '--format', 'json'], {
-      cwd: root, env: { ...process.env, COMPOSE_PROFILES: '', TORCH_CUDA_VARIANT: 'cu126' }, encoding: 'utf8',
+      cwd: root, env: { ...process.env, COMPOSE_PROFILES: '', KOKORO_DEVICE: plan.ttsDevice, TORCH_CUDA_VARIANT: 'cu126' }, encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
     const { services } = JSON.parse(result.stdout);

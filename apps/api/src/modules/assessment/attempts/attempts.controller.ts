@@ -6,10 +6,14 @@ Param,
 Patch,
 Post,
 Query,
-Req
+Req,
+UseGuards
 } from '@nestjs/common';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { AttemptsService } from './attempts.service.js';
 import { CreateAttemptDto } from './dto/create-attempt.dto.js';
+import { CreateGeneratedAttemptDto } from './dto/create-generated-attempt.dto.js';
 import { QueryAttemptDto } from './dto/query-attempt.dto.js';
 import {
 AudioPlayDto,
@@ -37,6 +41,13 @@ export class AttemptsController {
   @Post()
   create(@Req() req: UserRequest, @Body() dto: CreateAttemptDto) {
     return this.attemptsService.create(String(req.user._id), dto);
+  }
+
+  @Post('generated')
+  @Roles('USER')
+  @UseGuards(RolesGuard)
+  createGenerated(@Req() req: UserRequest, @Body() dto: CreateGeneratedAttemptDto) {
+    return this.attemptsService.createGenerated(String(req.user._id), dto.variant);
   }
 
   @Get()

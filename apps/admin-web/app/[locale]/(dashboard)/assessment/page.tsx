@@ -8,6 +8,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { useAppSelector } from '@/redux/hooks';
+import { hasPermissions } from '@/lib/admin-permissions';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { examService, examGroupService } from '@/services/assessment.service';
@@ -58,6 +60,7 @@ export default function AssessmentPage() {
   const searchParams = useSearchParams();
   const locale = (params?.locale as string) || 'vi';
   const { t } = useTranslation('assessment');
+  const canReadAttempts = useAppSelector((state) => hasPermissions(state.auth.user, 'toeic.attempts.read'));
   const { t: tc } = useTranslation('common');
   const queryClient = useQueryClient();
 
@@ -275,16 +278,23 @@ export default function AssessmentPage() {
           </p>
         </div>
 
-        <Link href={`/${locale}/assessment/question-bank`} className="text-sm font-semibold text-blue-700">
-          {locale === 'vi' ? 'Ngân hàng câu hỏi' : 'Question bank'}
-        </Link>
-        <button
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded shadow-xs transition-colors cursor-pointer shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t('createExam')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          {canReadAttempts && (
+            <Link href={`/${locale}/assessment/history`} className="text-sm font-semibold text-blue-700">
+              {t('attemptHistory')}
+            </Link>
+          )}
+          <Link href={`/${locale}/assessment/question-bank`} className="text-sm font-semibold text-blue-700">
+            {locale === 'vi' ? 'Ngân hàng câu hỏi' : 'Question bank'}
+          </Link>
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t('createExam')}</span>
+          </button>
+        </div>
       </div>
 
       {/* 4 Stat Cards Row - Calculated strictly from DB */}

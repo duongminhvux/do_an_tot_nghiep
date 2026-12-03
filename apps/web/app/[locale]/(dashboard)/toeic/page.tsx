@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, PageHeader, PageShell, Panel, surface, tones, type Tone } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
 import { toeicService } from '@/services/toeic.service';
+import { GeneratedToeicButton } from '@/features/toeic/attempt/generated-toeic-button';
 
 function unwrap<T>(value: any): T {
   return (value?.data ?? value) as T;
@@ -247,8 +248,9 @@ export default function ToeicExamsPage() {
             title={`${t('banner.title_part1')} ${t('banner.title_part2')}`}
             description={t('banner.desc')}
           />
-          <div className="mt-5">
-            <Button type="button" onClick={() => setGuideModalOpen(true)}>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <GeneratedToeicButton locale={locale} />
+            <Button type="button" variant="outline" onClick={() => setGuideModalOpen(true)}>
               <Play className="fill-current" />
               {t('banner.btn_guide')}
             </Button>

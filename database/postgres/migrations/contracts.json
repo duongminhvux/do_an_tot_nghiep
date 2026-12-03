@@ -1,7 +1,7 @@
 {
   "identity": {
-    "version": "0020_admin_activation_tokens",
-    "migrationsChecksum": "734254bde0dab27487e527b62ad8b4c89e307c04df92f0298e5742c7a52c1858",
+    "version": "0024_media_archive_permissions",
+    "migrationsChecksum": "08c7a85a6ee6d297e9d6fa86499d44fb23bc2685dbdf02b815f35d32d35c6769",
     "fingerprint": "23658fdf825f23fb5c658b364f920f247231ea8c41d2ea7b878b4f91051932bf"
   },
   "content": {
@@ -10,9 +10,9 @@
     "fingerprint": "d36f501e5b5b67f93f69856d4d81847acbfa9c504a1dc2ca5a24d50595fb7c6e"
   },
   "assessment": {
-    "version": "0021_question_bank",
-    "migrationsChecksum": "df2920d41bc9ceb24ea71498abe8524eabd6cf00c102d2d4af1e7edac17dd2e5",
-    "fingerprint": "b1c83a762ee7cea403915425a1b2f153305843a87c0375326caf597b0a7a286f"
+    "version": "0024_generated_toeic_attempts",
+    "migrationsChecksum": "ee953fc82d772865d1a3b3daeae7c19c41384fe39b84a8245b3969fc0e46ce43",
+    "fingerprint": "7616c1b15e5f571b51efb6917a7fd0beb79619c6142edc6d77a3e4097dae3e25"
   },
   "arena": {
     "version": "0018_match_state_columns",
@@ -25,9 +25,9 @@
     "fingerprint": "17c853ba5e07a21f22d61863d5b7f0e4704bee222333ec15c8b933aaea33828c"
   },
   "media-jobs": {
-    "version": "0010_asr_durable_jobs",
-    "migrationsChecksum": "ad66505734746c0ebf0669b6d2491b7b71e1dff2ab5b7e14e6daace7fbad8c17",
-    "fingerprint": "37006da1032b28da829cb10fcf116a162beef1fbe1d15292643912c8b190f59c"
+    "version": "0024_media_archive_jobs",
+    "migrationsChecksum": "981584599b29ae36ee8685a6b700125b7553c8db7102457ee836628c37d2f135",
+    "fingerprint": "0b00515ce3f15441972606681bdbf12b3d207c603df98240889318166423fbed"
   },
   "ai-import": {
     "version": "0009_numeric_collation",

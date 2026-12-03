@@ -373,6 +373,10 @@
       "hint": "Mỗi ô là một phần của hệ thống. \"Hoạt động tốt\" nghĩa là dịch vụ đang phản hồi bình thường.",
       "empty": "Chưa có dữ liệu tình trạng dịch vụ."
     },
+    "compute": {
+      "title": "Thiết bị xử lý âm thanh",
+      "unknown": "Chưa xác định"
+    },
     "services": {
       "identity": "Tài khoản & đăng nhập",
       "content": "Nội dung học",
