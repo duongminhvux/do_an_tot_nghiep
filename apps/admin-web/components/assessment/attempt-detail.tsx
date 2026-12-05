@@ -1,11 +1,13 @@
-﻿"use client";
+"use client";
 
 import { createElement, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -17,13 +19,7 @@ import {
 } from "lucide-react";
 import { estimateToeicScore } from "@repo/shared-types/toeic-score";
 import { examService } from "@/services/assessment.service";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { UserNameLink } from "@/components/users/user-name-link";
 import { cn } from "@/lib/utils";
@@ -120,7 +116,7 @@ const formatDuration = (seconds?: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 };
 
-export function AttemptDetailDialog({ attemptId, onClose }: { attemptId: string; onClose: () => void }) {
+export function AttemptDetail({ attemptId }: { attemptId: string }) {
   const { locale } = useParams();
   const en = locale === "en";
   const { t } = useTranslation("assessment");
@@ -180,6 +176,7 @@ export function AttemptDetailDialog({ attemptId, onClose }: { attemptId: string;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (["SELECT", "INPUT", "TEXTAREA", "AUDIO"].includes(target.tagName)) return;
+      if (target.closest('[role="listbox"], [role="combobox"]')) return;
       if (event.key === "ArrowRight") go(1);
       if (event.key === "ArrowLeft") go(-1);
     };
@@ -202,81 +199,90 @@ export function AttemptDetailDialog({ attemptId, onClose }: { attemptId: string;
   const seconds = detail?.activeSeconds ?? detail?.durationSpent;
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[92vh] max-h-[92vh] flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-slate-50 p-0 sm:max-w-6xl">
-        <DialogHeader className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 pr-12 text-left sm:px-6">
-          <DialogTitle className="text-base">{text("Chi tiết bài làm", "Attempt details")}</DialogTitle>
-          <DialogDescription className="sr-only">
-            {text("Kết quả và câu trả lời của học viên.", "The learner's results and answers.")}
-          </DialogDescription>
-          {detail && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <UserNameLink
-                userId={user?._id || (typeof detail.userId === "string" ? detail.userId : null)}
-                name={user?.username || user?.email}
-              />
-              <span className="text-slate-300">·</span>
-              <span className="text-slate-600">{typeof detail.examId === "object" && detail.examId?.name}</span>
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                {detail.mode === "TEST" ? text("Thi thử", "Test") : detail.mode === "PRACTICE" ? text("Luyện tập", "Practice") : "—"}
-              </span>
-              <span
-                className={cn(
-                  "rounded-md px-2 py-0.5 text-xs font-semibold",
-                  finished ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800",
-                )}
-              >
-                {t(`detailPage.attemptStatus_${detail.status}`)}
-              </span>
-            </div>
-          )}
-        </DialogHeader>
+    <main className="min-h-screen space-y-6 bg-slate-50/50 p-4 sm:p-6 md:p-8">
+      <header className="space-y-3">
+        <Link
+          href={`/${locale}/assessment/history`}
+          className="inline-flex items-center gap-1 rounded text-xs font-medium text-slate-500 transition-colors hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+        >
+          <ArrowLeft aria-hidden="true" className="size-3.5" />
+          {text("Lịch sử thi", "Exam history")}
+        </Link>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{text("Chi tiết bài làm", "Attempt details")}</h1>
+        {detail && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+            <UserNameLink
+              userId={user?._id || (typeof detail.userId === "string" ? detail.userId : null)}
+              name={user?.username || user?.email}
+            />
+            <span className="text-slate-300">·</span>
+            <span className="font-medium text-slate-700">{typeof detail.examId === "object" && detail.examId?.name}</span>
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                detail.mode === "TEST" ? "bg-indigo-50 text-indigo-700" : "bg-sky-50 text-sky-700",
+              )}
+            >
+              {detail.mode === "TEST" ? text("Thi thử", "Test") : detail.mode === "PRACTICE" ? text("Luyện tập", "Practice") : "—"}
+            </span>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                finished ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800",
+              )}
+            >
+              <span aria-hidden="true" className={cn("size-1.5 rounded-full", finished ? "bg-emerald-500" : "bg-amber-500")} />
+              {t(`detailPage.attemptStatus_${detail.status}`)}
+            </span>
+          </div>
+        )}
+      </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div>
           {query.isLoading ? (
             <div role="status" className="flex items-center justify-center gap-2 py-24 text-sm text-slate-600">
               <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
               {text("Đang tải bài làm…", "Loading attempt…")}
             </div>
           ) : query.isError || !detail ? (
-            <div role="alert" className="m-6 space-y-3 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+            <div role="alert" className="space-y-3 rounded-xl bg-red-50 p-4 text-sm text-red-700">
               <p>{text("Không tải được bài làm. Vui lòng thử lại.", "Could not load attempt. Please retry.")}</p>
               <Button variant="outline" onClick={() => void query.refetch()}>{text("Thử lại", "Retry")}</Button>
             </div>
           ) : (
-            <div className="space-y-4 p-4 sm:p-6">
+            <div className="space-y-4">
               {/* Summary */}
               <section className="grid gap-3 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-                <div className="flex flex-col justify-center rounded-xl border border-slate-200 bg-white p-4">
-                  <p className="text-xs font-medium text-slate-500">
+                <div className="flex flex-col justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 p-4 text-white shadow-sm">
+                  <p className="text-xs font-medium text-blue-100">
                     {estimate ? text("Điểm TOEIC ước tính", "Estimated TOEIC score") : text("Câu đúng", "Correct")}
                   </p>
-                  <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">
+                  <p className="mt-1 text-3xl font-bold tabular-nums">
                     {estimate ? estimate.total : finished ? `${detail.correctAnswers ?? 0}/${detail.totalQuestions}` : "—"}
-                    {estimate && <span className="text-base font-medium text-slate-400">/{estimate.max}</span>}
+                    {estimate && <span className="text-base font-medium text-blue-200">/{estimate.max}</span>}
                   </p>
                   {estimate && (
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                    <p className="mt-1 text-xs text-blue-100 tabular-nums">
                       {text("Nghe", "Listening")} {estimate.listening ?? "—"} · {text("Đọc", "Reading")} {estimate.reading ?? "—"}
                     </p>
                   )}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                   {[
-                    [text("Đúng", "Correct"), finished ? counts.correct : "—", "text-emerald-700"],
-                    [text("Sai", "Wrong"), finished ? counts.wrong : "—", "text-red-600"],
-                    [text("Bỏ trống", "Blank"), counts.blank, "text-slate-700"],
-                    [text("Đánh dấu", "Flagged"), counts.flagged, "text-amber-700"],
-                    [text("Thời gian làm", "Active time"), formatDuration(seconds), "text-slate-900"],
+                    [text("Đúng", "Correct"), finished ? counts.correct : "—", "text-emerald-700 border-t-emerald-500"],
+                    [text("Sai", "Wrong"), finished ? counts.wrong : "—", "text-red-600 border-t-red-500"],
+                    [text("Bỏ trống", "Blank"), counts.blank, "text-slate-700 border-t-slate-400"],
+                    [text("Đánh dấu", "Flagged"), counts.flagged, "text-amber-700 border-t-amber-500"],
+                    [text("Thời gian làm", "Active time"), formatDuration(seconds), "text-slate-900 border-t-blue-500"],
                     [
                       text("Nộp lúc", "Submitted"),
                       submitted ? new Date(submitted).toLocaleString(en ? "en-US" : "vi-VN", { dateStyle: "short", timeStyle: "short" }) : "—",
-                      "text-slate-900",
+                      "text-slate-900 border-t-violet-500",
                     ],
                   ].map(([label, value, tone]) => (
-                    <div key={label as string} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                    <div key={label as string} className={cn("rounded-xl border border-t-2 border-slate-200 bg-white px-3 py-2.5", (tone as string).split(" ")[1])}>
                       <dt className="text-[11px] font-medium text-slate-500">{label}</dt>
-                      <dd className={cn("mt-0.5 text-lg font-bold tabular-nums", tone as string)}>{value}</dd>
+                      <dd className={cn("mt-0.5 text-lg font-bold tabular-nums", (tone as string).split(" ")[0])}>{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -347,20 +353,20 @@ export function AttemptDetailDialog({ attemptId, onClose }: { attemptId: string;
               ) : (
                 <section className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
                   {/* Answer sheet */}
-                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-0">
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-20">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-slate-700">{text("Phiếu đáp án", "Answer sheet")}</h3>
-                      <select
-                        aria-label={text("Phần thi", "Part")}
-                        value={part}
-                        onChange={(e) => setPart(e.target.value === "ALL" ? "ALL" : Number(e.target.value))}
-                        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                      >
-                        <option value="ALL">{text("Tất cả Part", "All parts")}</option>
-                        {parts.map((value) => (
-                          <option key={value} value={value}>Part {value}</option>
-                        ))}
-                      </select>
+                      <Select value={String(part)} onValueChange={(value) => setPart(value === "ALL" ? "ALL" : Number(value))}>
+                        <SelectTrigger aria-label={text("Phần thi", "Part")} className="h-8 w-32 bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ALL">{text("Tất cả Part", "All parts")}</SelectItem>
+                          {parts.map((value) => (
+                            <SelectItem key={value} value={String(value)}>Part {value}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div role="group" aria-label={text("Lọc câu", "Filter")} className="flex flex-wrap gap-1">
                       {([
@@ -559,7 +565,6 @@ export function AttemptDetailDialog({ attemptId, onClose }: { attemptId: string;
             </div>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </main>
   );
 }

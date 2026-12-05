@@ -57,7 +57,8 @@ export default function DashboardLayout({
     if (pathname?.match(/\/assessment\/(question-bank|history)(\/|$)/)) {
       const assessTitle = t('nav.assessment', isEn ? 'Assessment' : 'Đánh giá');
       const page = pathname.includes('/question-bank') ? t('nav.question_bank') : t('nav.exam_history');
-      return `${assessTitle} / ${page}`;
+      const attempt = /\/assessment\/history\/[^/]+/.test(pathname) ? ` / ${isEn ? 'Attempt details' : 'Chi tiết bài làm'}` : '';
+      return `${assessTitle} / ${page}${attempt}`;
     }
     if (pathname?.match(/\/assessment\/[^/]+$/)) {
       const assessTitle = t('nav.assessment', isEn ? 'Assessment' : 'Đánh giá');
