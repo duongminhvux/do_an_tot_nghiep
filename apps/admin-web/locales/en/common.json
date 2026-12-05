@@ -60,6 +60,8 @@
     "dictation_settings": "Configuration",
     "exam_groups": "Exam Groups",
     "exams": "Exams",
+    "question_bank": "Question bank",
+    "exam_history": "Exam history",
     "systemSettings": "System settings",
     "infrastructure": "Workers & queue"
   },

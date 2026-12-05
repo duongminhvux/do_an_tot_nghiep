@@ -54,6 +54,11 @@ export default function DashboardLayout({
       const assessTitle = t('nav.assessment', isEn ? 'Assessment' : 'Đánh giá');
       return `${assessTitle} / ${isEn ? 'Create TOEIC Exam' : 'Tạo đề thi TOEIC'}`;
     }
+    if (pathname?.match(/\/assessment\/(question-bank|history)(\/|$)/)) {
+      const assessTitle = t('nav.assessment', isEn ? 'Assessment' : 'Đánh giá');
+      const page = pathname.includes('/question-bank') ? t('nav.question_bank') : t('nav.exam_history');
+      return `${assessTitle} / ${page}`;
+    }
     if (pathname?.match(/\/assessment\/[^/]+$/)) {
       const assessTitle = t('nav.assessment', isEn ? 'Assessment' : 'Đánh giá');
       return `${assessTitle} / ${isEn ? 'Exam Details' : 'Chi tiết đề thi'}`;

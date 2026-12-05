@@ -31,6 +31,8 @@ import {
   LayoutTemplate,
   SlidersHorizontal,
   Server,
+  Library,
+  History,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -116,7 +118,21 @@ export function AppSidebar() {
           icon: FileText,
           active:
             active(`/${locale}/assessment`) &&
-            !active(`/${locale}/assessment/groups`),
+            !active(`/${locale}/assessment/groups`) &&
+            !active(`/${locale}/assessment/question-bank`) &&
+            !active(`/${locale}/assessment/history`),
+        },
+        {
+          label: t("nav.question_bank"),
+          href: `/${locale}/assessment/question-bank`,
+          icon: Library,
+          active: active(`/${locale}/assessment/question-bank`),
+        },
+        {
+          label: t("nav.exam_history"),
+          href: `/${locale}/assessment/history`,
+          icon: History,
+          active: active(`/${locale}/assessment/history`),
         },
       ],
     },
