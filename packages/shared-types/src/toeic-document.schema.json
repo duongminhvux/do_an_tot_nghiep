@@ -228,186 +228,222 @@
                   "type": "array",
                   "maxItems": 100,
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "header": {
-                        "type": "boolean"
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "header": {
+                            "type": "boolean"
+                          },
+                          "runs": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "marks": {
+                                      "type": "array",
+                                      "items": {
+                                        "enum": [
+                                          "bold",
+                                          "italic",
+                                          "underline",
+                                          "strike",
+                                          "superscript",
+                                          "subscript"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "const": "hardBreak"
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "enum": [
+                                        "blank",
+                                        "insertionMarker"
+                                      ]
+                                    },
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "number"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "rowspan": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "colspan": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "align": {
+                            "enum": [
+                              "left",
+                              "center",
+                              "right",
+                              "justify"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "runs"
+                        ],
+                        "additionalProperties": false
                       },
-                      "runs": {
-                        "type": "array",
-                        "items": {
-                          "oneOf": [
-                            {
+                      {
+                        "type": "object",
+                        "properties": {
+                          "header": {
+                            "type": "boolean"
+                          },
+                          "paragraphs": {
+                            "type": "array",
+                            "items": {
                               "type": "object",
                               "properties": {
-                                "text": {
-                                  "type": "string"
+                                "type": {
+                                  "const": "paragraph"
                                 },
-                                "marks": {
+                                "runs": {
                                   "type": "array",
                                   "items": {
-                                    "enum": [
-                                      "bold",
-                                      "italic",
-                                      "underline",
-                                      "strike",
-                                      "superscript",
-                                      "subscript"
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "text": {
+                                            "type": "string"
+                                          },
+                                          "marks": {
+                                            "type": "array",
+                                            "items": {
+                                              "enum": [
+                                                "bold",
+                                                "italic",
+                                                "underline",
+                                                "strike",
+                                                "superscript",
+                                                "subscript"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "const": "hardBreak"
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "enum": [
+                                              "blank",
+                                              "insertionMarker"
+                                            ]
+                                          },
+                                          "number": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 1000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "number"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     ]
                                   }
-                                }
-                              },
-                              "required": [
-                                "text"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "const": "hardBreak"
-                                }
-                              },
-                              "required": [
-                                "type"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "enum": [
-                                    "blank",
-                                    "insertionMarker"
-                                  ]
                                 },
-                                "number": {
-                                  "type": "integer",
-                                  "minimum": 1,
-                                  "maximum": 1000
+                                "align": {
+                                  "enum": [
+                                    "left",
+                                    "center",
+                                    "right",
+                                    "justify"
+                                  ]
                                 }
                               },
                               "required": [
                                 "type",
-                                "number"
+                                "runs"
                               ],
                               "additionalProperties": false
                             }
-                          ]
-                        }
-                      },
-                      "paragraphs": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "type": {
-                              "const": "paragraph"
-                            },
-                            "runs": {
-                              "type": "array",
-                              "items": {
-                                "oneOf": [
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "text": {
-                                        "type": "string"
-                                      },
-                                      "marks": {
-                                        "type": "array",
-                                        "items": {
-                                          "enum": [
-                                            "bold",
-                                            "italic",
-                                            "underline",
-                                            "strike",
-                                            "superscript",
-                                            "subscript"
-                                          ]
-                                        }
-                                      }
-                                    },
-                                    "required": [
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "const": "hardBreak"
-                                      }
-                                    },
-                                    "required": [
-                                      "type"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "enum": [
-                                          "blank",
-                                          "insertionMarker"
-                                        ]
-                                      },
-                                      "number": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 1000
-                                      }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "number"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                ]
-                              }
-                            },
-                            "align": {
-                              "enum": [
-                                "left",
-                                "center",
-                                "right",
-                                "justify"
-                              ]
-                            }
                           },
-                          "required": [
-                            "type",
-                            "runs"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "rowspan": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 1000
-                      },
-                      "colspan": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 1000
-                      },
-                      "align": {
-                        "enum": [
-                          "left",
-                          "center",
-                          "right",
-                          "justify"
-                        ]
+                          "rowspan": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "colspan": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "align": {
+                            "enum": [
+                              "left",
+                              "center",
+                              "right",
+                              "justify"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "paragraphs"
+                        ],
+                        "additionalProperties": false
                       }
-                    },
-                    "required": [],
-                    "additionalProperties": false
+                    ]
                   }
                 }
               }

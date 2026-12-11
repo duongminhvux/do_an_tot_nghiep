@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from vision_document import validate_response, document_to_tiptap, enrich_reading_documents, extract_documents
+from vision_document import validate_response, document_to_tiptap, enrich_reading_documents, extract_documents, inference_schema, expand_compact_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = json.loads((ROOT / 'tests/toeic-document.fixtures.json').read_text(encoding='utf8'))
@@ -19,6 +19,42 @@ def response(text='Source text', continuation=False):
 
 
 class VisionDocumentTest(unittest.TestCase):
+    def test_compact_provider_cells_expand_to_shared_schema_with_spans_and_empty_lines(self):
+        value=response()
+        value['documents'][0]['document']['blocks']=[{'type':'table','variant':'bordered','rows':[[{'text':'Line one\nLine two','header':True,'rowspan':1,'colspan':2}],[{'text':'','header':False,'rowspan':1,'colspan':1},{'text':'X','header':False,'rowspan':1,'colspan':1}]]}]
+        expanded=expand_compact_tables(value)
+        validate_response(expanded)
+        table=expanded['documents'][0]['document']['blocks'][0]
+        self.assertEqual(table['rows'][0][0]['colspan'],2)
+        self.assertEqual(len(table['rows'][0][0]['paragraphs']),2)
+        self.assertEqual(table['rows'][1][0]['paragraphs'][0]['runs'][0]['text'],'')
+        self.assertIn('text',value['documents'][0]['document']['blocks'][0]['rows'][0][0])
+        rich=copy.deepcopy(value)
+        rich['documents'][0]['document']['blocks'][0]['rows'][0][0]={'header':True,'rowspan':1,'colspan':2,'paragraphs':[{'type':'paragraph','runs':[{'text':'Bold then plain','marks':['bold']}]}]}
+        self.assertEqual(expand_compact_tables(rich)['documents'][0]['document']['blocks'][0]['rows'][0][0]['paragraphs'][0]['runs'][0]['marks'],['bold'])
+        value['documents'][0]['document']['blocks'][0]['rows'][0][0]['text']=None
+        with self.assertRaisesRegex(ValueError,'Invalid compact'):
+            expand_compact_tables(value)
+
+    def test_missing_table_content_and_missing_meaningful_underline_need_review(self):
+        value = response('Use the underlined hours.')
+        with self.assertRaisesRegex(ValueError, 'underline'):
+            validate_response(value)
+        value = response()
+        value['documents'][0]['document']['blocks'] = [{'type': 'table', 'rows': [[{'header': True}]]}]
+        with self.assertRaises(ValueError):
+            validate_response(value)
+
+    def test_provider_schema_requires_cell_content_and_explicit_inline_marks(self):
+        from jsonschema import Draft202012Validator
+        schema = inference_schema()
+        Draft202012Validator.check_schema(schema)
+        value = response()
+        value['documents'][0]['document']['blocks'][0]['runs'][0]['marks'] = []
+        Draft202012Validator(schema).validate(value)
+        del value['documents'][0]['document']['blocks'][0]['runs'][0]['marks']
+        self.assertTrue(list(Draft202012Validator(schema).iter_errors(value)))
+
     def test_python_and_browser_conversion_match_for_all_fixtures(self):
         script = "import {documentToTiptap} from './packages/shared-types/src/toeic-document.mjs'; let s='';for await(const c of process.stdin)s+=c;process.stdout.write(JSON.stringify(JSON.parse(s).map(f=>documentToTiptap(f.document))));"
         js = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script],
@@ -107,7 +143,7 @@ class VisionDocumentTest(unittest.TestCase):
         return path
 
     def test_runtime_capabilities_timeout_truncation_bad_json_and_cancellation(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'PDF_AI_VISION_RETRIES':'0'}):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'PDF_AI_VISION_RETRIES':'0', 'PDF_AI_REPAIR_ATTEMPTS':'0', 'PDF_AI_MAX_CONTEXT':'4096', 'PDF_AI_CONTEXT':'4096', 'PDF_AI_OCR_HINTS':'false'}):
             path = self.image(tmp)
             with patch('vision_document.post_json', return_value={'capabilities':['completion']}) as post:
                 with self.assertRaisesRegex(ValueError, 'Vision'):
@@ -125,6 +161,17 @@ class VisionDocumentTest(unittest.TestCase):
                 with self.assertRaises(InterruptedError):
                     extract_documents(path, source_url='/media/source.jpg', cancel=lambda: True)
                 post.assert_not_called()
+
+    def test_sampling_controls_are_configurable_and_keep_deterministic_decoding(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'PDF_AI_REPEAT_PENALTY': '1.2', 'PDF_AI_REPEAT_LAST_N': '192'}):
+            path = self.image(tmp)
+            raw = {'done': True, 'done_reason': 'stop', 'message': {'content': json.dumps(response())}}
+            with patch('vision_document.post_json', side_effect=[{'capabilities': ['vision']}, raw]) as post:
+                extract_documents(path, source_url='/media/source.jpg')
+            options = post.call_args_list[1].args[2]['options']
+            self.assertEqual(options['temperature'], 0)
+            self.assertEqual(options['repeat_penalty'], 1.2)
+            self.assertEqual(options['repeat_last_n'], 192)
 
 
 if __name__ == '__main__':

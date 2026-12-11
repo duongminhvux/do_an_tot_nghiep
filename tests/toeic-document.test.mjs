@@ -32,6 +32,7 @@ test('invalid schema, arbitrary nodes, HTML attributes and malformed tables are 
   assert.throws(() => validateTiptap({type:'doc',content:[{type:'paragraph',attrs:{onclick:'bad()'}}]}));
   assert.throws(() => validateTiptap({type:'doc',content:[{type:'image',attrs:{src:'javascript:bad()'}}]}));
   assert.throws(() => documentToTiptap({schemaVersion:1,documentType:'INVOICE',blocks:[{type:'table',rows:[[{runs:[],colspan:2}],[{runs:[]}]]}]}));
+  assert.throws(() => validateDocument({schemaVersion:1,documentType:'INVOICE',blocks:[{type:'table',rows:[[{}]]}]}), /content is missing/);
   assert.throws(() => renderRichText('{invalid json'));
 });
 test('source text is escaped and legacy HTML is rendered without executable attributes', () => {

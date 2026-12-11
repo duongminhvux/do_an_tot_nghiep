@@ -53,6 +53,7 @@ export function validateDocument(value) {
             assert(c.header === undefined || typeof c.header === 'boolean', 'Invalid header cell');
             assert(!c.align || ALIGN.includes(c.align), 'Invalid cell alignment');
             assert(!(c.runs && c.paragraphs), 'Cell must use runs or paragraphs');
+            assert(c.runs !== undefined || c.paragraphs !== undefined, 'Table cell content is missing');
             if (c.paragraphs) {
               assert(c.paragraphs.every(p => p.type === 'paragraph'), 'Cells contain paragraphs only');
               blocks(c.paragraphs, depth + 1);
