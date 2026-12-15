@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { MistakeItem, MistakeSource } from "@repo/shared-types/mistakes";
 import { mistakesService } from "@/services/mistakes.service";
+import { MistakeCoach } from "../../components/mistake-coach";
 import { useAppSelector } from "@/redux/hooks";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -96,6 +97,7 @@ export default function MistakesPage() {
         }
       />
 
+      <MistakeCoach onSource={(value) => { clearFilters(); setSource(value); setStatus("PENDING"); }} />
       <div className={cn(surface, "space-y-3 p-3 sm:p-4")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
@@ -259,7 +261,10 @@ function MistakeCard({ item, locale }: { item: MistakeItem; locale: string }) {
   const review = useMutation({
     mutationFn: () => mistakesService.markReviewed(item.id, item.wrongCount),
     onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["mistakes", user?._id] }),
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["mistakes", user?._id] }),
+        client.invalidateQueries({ queryKey: ["mistake-coach", user?._id] }),
+      ]),
   });
   const meta = SOURCE_META[item.sourceType];
   const Icon = meta.icon;

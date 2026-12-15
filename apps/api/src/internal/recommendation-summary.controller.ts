@@ -7,6 +7,7 @@ Param,
 ParseUUIDPipe,
 } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
+import { estimateToeicScore } from '@repo/shared-types/toeic-score';
 import { Public } from '../modules/auth/decorators/public.decorator.js';
 import { readRecommendationRules } from '../modules/learning/recommendations/recommendation-settings.js';
 import { InjectPgConnection,type PgConnection } from '../postgres/connection.js';
@@ -28,6 +29,17 @@ export function authorizeRecommendationSummary(token: string, roles: string[]) {
 @Controller('_internal/learning-recommendations')
 export class RecommendationSummaryController {
   constructor(@InjectPgConnection() private readonly db: PgConnection) {}
+
+  @Public()
+  @Get(':userId/score')
+  async score(@Headers('x-internal-token') token: string, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    authorizeRecommendationSummary(token, ['assessment']);
+    const { rows: [attempt] } = await this.db.query(`SELECT listening_result, reading_result FROM public.attempts
+      WHERE user_id=$1 AND status IN ('FINISHED','COMPLETED') AND mode='TEST'
+        AND listening_result->>'total'='100' AND reading_result->>'total'='100'
+      ORDER BY completed_at DESC NULLS LAST,id DESC LIMIT 1`, [userId]);
+    return { score: attempt ? estimateToeicScore(attempt.listening_result, attempt.reading_result)?.total ?? null : null };
+  }
 
   @Public()
   @Get('rules')

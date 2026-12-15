@@ -12,8 +12,8 @@ export function toeicOutcomes(attempt) {
         : 0,
   }));
 }
-export function dictationOutcomes(progress, segments) {
-  if (!progress.completed) return [];
+export function dictationOutcomes(progress, segments, { includeIncomplete = false } = {}) {
+  if (!progress.completed && !includeIncomplete) return [];
   return segments.flatMap((segment) => {
     const result = (progress.segmentProgress ?? []).find(
       (p) => p.segmentIndex === segment.order,

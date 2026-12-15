@@ -6,6 +6,7 @@ import { ErrorBanner } from "./components/dashboard-feedback";
 import { HomeStats } from "./components/home-stats";
 import { ContinueLearning } from "./components/continue-learning";
 import { LearningRecommendations } from "./components/learning-recommendations";
+import { MistakeCoach } from "./components/mistake-coach";
 import { XpHeatmap } from "./components/xp-heatmap";
 import { RecentActivityList } from "./components/recent-activity";
 import { PageShell } from "@/components/ui/page";
@@ -24,6 +25,7 @@ export default function StudentHomePage() {
       )}
       <HomeStats t={t} home={home.data} isLoading={home.isLoading} />
       <ContinueLearning data={data} />
+      <MistakeCoach />
       <LearningRecommendations />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <XpHeatmap

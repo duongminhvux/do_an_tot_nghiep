@@ -551,6 +551,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      LEARNING_QWEN_URL: ${LEARNING_QWEN_URL-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct-q4_K_M}
       PORT: '5000'
       REDIS_URL: redis://redis:6379
       MEDIA_STORAGE_BACKEND: s3

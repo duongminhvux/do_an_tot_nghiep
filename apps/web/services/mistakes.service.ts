@@ -6,7 +6,28 @@ import type {
   MistakeList,
   MistakeSource,
 } from "@repo/shared-types/mistakes";
+
+type Localized = { vi: string; en: string };
+interface MistakeCoach {
+  pending: number;
+  savedGoal: number | null;
+  targetScore: number;
+  latestScore: number | null;
+  resources: { source: MistakeSource; kind: "WORD" | "LESSON"; title: string; url: string }[];
+  analysis: {
+    summary: Localized;
+    actions: { source: MistakeSource; text: Localized }[];
+  } | null;
+  analyzedAt: string | null;
+}
+
 export const mistakesService = {
+  async coach(): Promise<MistakeCoach> {
+    return (await apiClient.get<{ data: MistakeCoach }>("/learning/mistake-coach")).data.data;
+  },
+  async setCoachGoal(targetScore: number) {
+    await apiClient.patch("/learning/mistake-coach/goal", { targetScore });
+  },
   async list(query: {
     source?: MistakeSource;
     status?: "PENDING" | "REVIEWED";

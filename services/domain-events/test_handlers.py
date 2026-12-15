@@ -60,6 +60,20 @@ class HandlerTests(unittest.TestCase):
                                 'type': 'TOEIC_ATTEMPT', 'sourceKey': 'test',
                                 'xp': 0, 'outcomes': outcomes}})
 
+    def test_incomplete_dictation_records_outcomes_without_activity_credit(self):
+        cursor = FakeCursor()
+        user = str(uuid4())
+        key = 'dictation:' + str(uuid4())
+        payload = {'userId': user, 'sourceKey': key, 'occurredAt': '2026-12-15T09:00:00Z',
+                   'outcomes': [{'sourceType': 'DICTATION', 'sourceItemId': str(uuid4()),
+                                 'sourceRefId': str(uuid4()), 'title': 'Dictation sentence',
+                                 'samples': 1, 'wrongCount': 1}]}
+        self.assertEqual(apply_event(cursor, 'learning', {
+            'type': 'learning.outcomes.recorded.v1', 'payload': payload}), 'learning-outcomes')
+        self.assertEqual(len(cursor.statements), 1)
+        self.assertIn('record_learning_outcomes', cursor.statements[0][0])
+        self.assertEqual(cursor.statements[0][1][:2], (user, key))
+
 class ActivationHandlerTests(unittest.TestCase):
     def test_activation_job_contains_only_record_id_and_dedupes_logical_invitation(self):
         token_id=str(uuid4())

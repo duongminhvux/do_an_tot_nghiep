@@ -89,13 +89,19 @@ describe('YouTube dictation', () => {
     await expect(
       svc.recordAttempt(randomUUID(), String(lesson._id), 0, true),
     ).rejects.toThrow();
+    const learner = randomUUID();
     const wrong = await svc.recordAnswer(
-      randomUUID(),
+      learner,
       String(lesson._id),
       1,
       'Please seat',
     );
     expect(wrong.grading.score).toBe(50);
+    const events = await suite.db.query('SELECT event_type, payload FROM outbox_events WHERE aggregate_id=$1', [learner]);
+    expect(events.rows).toEqual([expect.objectContaining({
+      event_type: 'learning.outcomes.recorded.v1',
+      payload: expect.objectContaining({ outcomes: [expect.objectContaining({ sourceType: 'DICTATION', wrongCount: 1 })] }),
+    })]);
     const edited = await svc.updateSegments(
       String(lesson._id),
       body().segments,

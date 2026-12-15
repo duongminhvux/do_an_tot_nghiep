@@ -65,6 +65,7 @@ export function dictationOutcomes(
     }[];
   },
   segments: { _id: unknown; order: number; text: string }[],
+  options?: { includeIncomplete?: boolean },
 ): LearningOutcome[];
 export function vocabularyOutcomes(
   sessionId: string,

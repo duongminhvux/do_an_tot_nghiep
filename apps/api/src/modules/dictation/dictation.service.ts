@@ -1004,6 +1004,15 @@ private readonly configService: ConfigService,
       throw new BadRequestException('Invalid dictation sentence index.');
     }
 
+    return withPgTransaction(this.nativeDb, async (db) => {
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [`dictation:${userId}:${lessonId}`]);
+      return this.updateAttemptProgress(userId, lesson, segmentIndex, isCorrect, grading);
+    });
+  }
+
+  private async updateAttemptProgress(userId: string, lesson: DictationLessonRow, segmentIndex: number,
+    isCorrect: boolean, grading?: ReturnType<typeof gradeDictation>) {
     let progress = await this.progressModel.one(sql`("user_id" = ${String(userId)}) AND ("lesson_id" = ${lesson._id})`);
     if (!progress) {
       progress = newSqlRow('dictationprogresses',{
@@ -1052,7 +1061,7 @@ private readonly configService: ConfigService,
       }
     }
 
-    return this.saveLessonProgress(progress, lesson);
+    return this.saveLessonProgress(progress, lesson, segmentIndex);
   }
 
   // Credit is keyed by progress ID; completed retries refresh cumulative F02
@@ -1060,21 +1069,32 @@ private readonly configService: ConfigService,
   private async saveLessonProgress(
     progress: DictationProgressRow,
     lesson: DictationLessonRow,
+    attemptedSegment?: number,
   ) {
     const handledSegments = new Set([...(progress.completedSegments || []), ...(progress.revealedSegments || [])]);
     progress.completed = handledSegments.size >= lesson.sentenceCount;
     progress.lastPracticedAt = new Date();
-    if (progress.completed) {
+    if (progress.completed || attemptedSegment !== undefined) {
       if (!this.domainOutbox) throw new Error('Transactional outbox not configured');
       return this.domainOutbox.withTransaction(async (session) => {
-        // Persist the completed progress and durable Learning event together.
+        // Persist progress and its Learning event in the same transaction.
         const saved = await new SqlRecords(createConnection(session.client as any),'dictationprogresses').upsert(progress,['user_id','lesson_id']);
+        const sourceKey = `dictation:${saved._id}`;
+        const outcomeSegments = await this.segmentModel.select(sql`lesson_id=${lesson._id}::uuid
+          AND (${saved.completed}::boolean OR "order"=${attemptedSegment ?? null})`);
+        const outcomes = dictationOutcomes(saved, outcomeSegments, { includeIncomplete: true });
+        if (!saved.completed) {
+          for (const outcome of outcomes) outcome.title = `${lesson.title} · #${(attemptedSegment ?? 0) + 1}`.slice(0, 300);
+          await this.domainOutbox!.enqueue('learning.outcomes.recorded.v1', String(saved.userId), {
+            userId: String(saved.userId), sourceKey, occurredAt: saved.lastPracticedAt, outcomes,
+          }, session);
+          return saved;
+        }
         const firstTry = (saved.segmentProgress || []).filter((s: {firstTryCorrect?: boolean}) => s.firstTryCorrect).length;
-        const outcomeSegments = await this.segmentModel.select(sql`lesson_id=${lesson._id}::uuid`);
         await this.domainOutbox!.enqueue('learning.activity.recorded.v1', String(saved.userId), {
           userId: String(saved.userId),
           module: 'DICTATION',type: 'DICTATION_LESSON',
-          sourceKey: `dictation:${saved._id}`,
+          sourceKey,
           xp: dictationLessonXp(firstTry),
           occurredAt: saved.lastPracticedAt,
           title: lesson.title,refId: String(lesson._id),link: `/dictation/${lesson.slug}`,
@@ -1082,7 +1102,7 @@ private readonly configService: ConfigService,
           durationSec: lesson.totalDurationMs ? Math.round(lesson.totalDurationMs / 1000) : undefined,
           metadata: {firstTryCorrect:firstTry,revealed:saved.revealedSegments?.length??0},
           sourceService: 'content',
-          outcomes: dictationOutcomes(saved, outcomeSegments),
+          outcomes,
         },session);
         return saved;
       });

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminMistakesController,MistakesController } from './mistakes/mistakes.controller.js';
 import { MistakesService } from './mistakes/mistakes.service.js';
+import { MistakeAnalysisController, MistakeAnalysisService } from './mistakes/mistake-analysis.js';
 import { RecommendationsController } from './recommendations/recommendations.controller.js';
 import { RecommendationsService } from './recommendations/recommendations.service.js';
 
@@ -25,7 +26,7 @@ import { SavedWordsModule } from './saved-words/saved-words.module.js';
   imports: [SavedWordsModule,
 LearningActivityModule],
   controllers: [
-    MistakesController, AdminMistakesController,
+    MistakesController, AdminMistakesController, MistakeAnalysisController,
     RecommendationsController,
     ProgressController,
     ReviewsController,
@@ -33,6 +34,7 @@ LearningActivityModule],
   ],
   providers: [
     MistakesService,
+    MistakeAnalysisService,
     RecommendationsService,
     ProgressService,
     ReviewsService,

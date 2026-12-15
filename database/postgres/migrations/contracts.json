@@ -20,9 +20,9 @@
     "fingerprint": "8fd6ef77288ec45307caef813d71257af52ec1b91e9338269326d2b0fabd8d60"
   },
   "learning": {
-    "version": "0018_learning_relations",
-    "migrationsChecksum": "49e2b4407bf7c8e715b9364544e5222bcb5ac67ce375240142ea7489f646920b",
-    "fingerprint": "17c853ba5e07a21f22d61863d5b7f0e4704bee222333ec15c8b933aaea33828c"
+    "version": "0025_mistake_coach_goal",
+    "migrationsChecksum": "2f37999b0db9431a3fc1651b865a750f55df48c99596fcf5f64e1ba075b92268",
+    "fingerprint": "b9bdc985b6af345724ec12ebb83fe6b731f6ffba2f7827d6397cf8ea1862561b"
   },
   "media-jobs": {
     "version": "0024_media_archive_jobs",

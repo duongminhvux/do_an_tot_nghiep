@@ -29,6 +29,13 @@ def _audit_safe(value):
     return value
 
 
+def _record_outcomes(cur, user_id, source_key, occurred, outcomes):
+    if not isinstance(outcomes, list) or len(outcomes) > 1000:
+        raise ValueError('Invalid learning outcomes')
+    cur.execute('SELECT public.record_learning_outcomes(%s,%s,%s,%s::jsonb)',
+                (user_id, source_key, occurred, json.dumps(outcomes)))
+
+
 def apply_event(cur, consumer, event):
     event_type = event.get('type')
     payload = event.get('payload')
@@ -81,6 +88,16 @@ def apply_event(cur, consumer, event):
             (user_id,username,avatar,bool(payload.get('isBanned',False)),version,
              json.dumps({'username':username,'avatarUrl':avatar})))
         return 'identity-profile'
+    if event_type == 'learning.outcomes.recorded.v1' and consumer == 'learning':
+        user_id = _uuid(payload['userId'])
+        source_key = payload['sourceKey']
+        if not isinstance(source_key, str) or not 0 < len(source_key) <= 250:
+            raise ValueError('Invalid learning source key')
+        occurred = datetime.fromisoformat(payload['occurredAt'].replace('Z', '+00:00'))
+        if occurred.tzinfo is None:
+            raise ValueError('Invalid learning outcome timestamp')
+        _record_outcomes(cur, user_id, source_key, occurred, payload['outcomes'])
+        return 'learning-outcomes'
     if event_type == 'learning.activity.recorded.v1' and consumer == 'learning':
         user_id = _uuid(payload['userId'])
         event_id = _uuid(event['eventId'])
@@ -119,11 +136,8 @@ def apply_event(cur, consumer, event):
                 (str(uuid4()),user_id,source_key,event_id,payload.get('sourceService') or event.get('source') or 'domain-event',xp,activity_id,occurred))
         outcomes = payload.get('outcomes')
         if outcomes is not None:
-            if not isinstance(outcomes, list) or len(outcomes) > 1000:
-                raise ValueError('Invalid learning outcomes')
             # SQL constraints validate each outcome; logical source keys protect
             # against duplicate delivery even with a different event UUID.
-            cur.execute('SELECT public.record_learning_outcomes(%s,%s,%s,%s::jsonb)',
-                        (user_id, source_key, occurred, json.dumps(outcomes)))
+            _record_outcomes(cur, user_id, source_key, occurred, outcomes)
         return 'learning-credit' if inserted else 'already-credited'
     return None
